@@ -11,6 +11,8 @@ export interface Message {
   type: string;
   body: string;
   refs: unknown;
+  /** Cohort decision ids this message relies on (book section 3.5). */
+  cohortRefs: unknown;
   gateReport: unknown;
   createdAt: string;
 }
@@ -23,6 +25,7 @@ export interface NewMessage {
   type: string;
   body: string;
   refs?: unknown;
+  cohortRefs?: unknown;
   gateReport?: unknown;
 }
 
@@ -35,6 +38,7 @@ interface MessageRow {
   type: string;
   body: string;
   refs_json: string | null;
+  cohort_refs_json: string | null;
   gate_report_json: string | null;
   created_at: string;
 }
@@ -49,6 +53,7 @@ function map(r: MessageRow): Message {
     type: r.type,
     body: r.body,
     refs: r.refs_json === null ? null : JSON.parse(r.refs_json),
+    cohortRefs: r.cohort_refs_json === null ? null : JSON.parse(r.cohort_refs_json),
     gateReport: r.gate_report_json === null ? null : JSON.parse(r.gate_report_json),
     createdAt: r.created_at,
   };
@@ -57,8 +62,11 @@ function map(r: MessageRow): Message {
 export function createMessage(db: Db, input: NewMessage): Message {
   const id = newId("msg");
   const createdAt = nowIso();
+  const refsJson = input.refs === undefined ? null : JSON.stringify(input.refs);
+  const cohortRefsJson = input.cohortRefs === undefined ? null : JSON.stringify(input.cohortRefs);
+  const gateJson = input.gateReport === undefined ? null : JSON.stringify(input.gateReport);
   db.prepare(
-    "INSERT INTO messages (id, thread_id, from_agent, to_role, to_agent, type, body, refs_json, gate_report_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    "INSERT INTO messages (id, thread_id, from_agent, to_role, to_agent, type, body, refs_json, cohort_refs_json, gate_report_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
   ).run(
     id,
     input.threadId,
@@ -67,8 +75,9 @@ export function createMessage(db: Db, input: NewMessage): Message {
     input.toAgent ?? null,
     input.type,
     input.body,
-    input.refs === undefined ? null : JSON.stringify(input.refs),
-    input.gateReport === undefined ? null : JSON.stringify(input.gateReport),
+    refsJson,
+    cohortRefsJson,
+    gateJson,
     createdAt,
   );
   return map({
@@ -79,8 +88,9 @@ export function createMessage(db: Db, input: NewMessage): Message {
     to_agent: input.toAgent ?? null,
     type: input.type,
     body: input.body,
-    refs_json: input.refs === undefined ? null : JSON.stringify(input.refs),
-    gate_report_json: input.gateReport === undefined ? null : JSON.stringify(input.gateReport),
+    refs_json: refsJson,
+    cohort_refs_json: cohortRefsJson,
+    gate_report_json: gateJson,
     created_at: createdAt,
   });
 }
