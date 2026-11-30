@@ -1,0 +1,92 @@
+import { CountersignError } from "../shared/errors.ts";
+
+export interface HubClientConfig {
+  /** Base URL of the hub, for example `http://127.0.0.1:8787`. */
+  baseUrl: string;
+  /** The agent's bearer token. */
+  token: string;
+}
+
+export interface AskArgs {
+  toRole: string;
+  body: string;
+  subject?: string;
+  refs?: unknown;
+}
+
+export interface ReplyArgs {
+  threadId: string;
+  body: string;
+  refs?: unknown;
+}
+
+interface ErrorBody {
+  error?: string;
+  code?: string;
+}
+
+/**
+ * A thin HTTP client for the Countersign hub. It carries one agent's bearer
+ * token and turns any non-2xx response into a `CountersignError`. The hub only
+ * ever sees what the connector sends, so this client does not read local files.
+ */
+export class HubClient {
+  readonly #cfg: HubClientConfig;
+
+  constructor(cfg: HubClientConfig) {
+    this.#cfg = cfg;
+  }
+
+  async #send(method: string, path: string, body?: unknown): Promise<unknown> {
+    const headers: Record<string, string> = { authorization: `Bearer ${this.#cfg.token}` };
+    if (body !== undefined) headers["content-type"] = "application/json";
+    const res = await fetch(this.#cfg.baseUrl + path, {
+      method,
+      headers,
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    const text = await res.text();
+    let data: unknown = {};
+    if (text.length > 0) {
+      try {
+        data = JSON.parse(text);
+      } catch {
+        data = { raw: text };
+      }
+    }
+    if (!res.ok) {
+      const e = data as ErrorBody;
+      throw new CountersignError(e.code ?? "COUNTERSIGN_E_HUB", `hub ${res.status}: ${e.error ?? text}`);
+    }
+    return data;
+  }
+
+  /** Open a thread and ask a role a question. */
+  ask(args: AskArgs): Promise<unknown> {
+    return this.#send("POST", "/api/ask", {
+      toRole: args.toRole,
+      body: args.body,
+      subject: args.subject,
+      refs: args.refs,
+    });
+  }
+
+  /** Reply in an existing thread. */
+  reply(args: ReplyArgs): Promise<unknown> {
+    return this.#send("POST", "/api/reply", {
+      threadId: args.threadId,
+      body: args.body,
+      refs: args.refs,
+    });
+  }
+
+  /** Fetch this agent's unread inbox. */
+  inbox(): Promise<unknown> {
+    return this.#send("GET", "/api/inbox");
+  }
+
+  /** Mark a delivered message read. */
+  read(messageId: string): Promise<unknown> {
+    return this.#send("POST", "/api/read", { messageId });
+  }
+}

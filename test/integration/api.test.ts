@@ -108,6 +108,10 @@ test("rejects missing, bad, and revoked tokens, and bad input", async () => {
 test("sse publishes a message event to the project", async () => {
   const { eng, lead, server, base, port } = await startServer();
   try {
+    let onConnected = (): void => {};
+    const connected = new Promise<void>((r) => {
+      onConnected = r;
+    });
     const got = new Promise<string>((resolve, reject) => {
       const req = http.get(
         { host: "127.0.0.1", port, path: "/api/events", headers: { authorization: `Bearer ${lead.token}` } },
@@ -116,6 +120,7 @@ test("sse publishes a message event to the project", async () => {
           let buf = "";
           res.on("data", (c: string) => {
             buf += c;
+            if (buf.includes(": connected")) onConnected();
             if (buf.includes("event: message")) {
               resolve(buf);
               req.destroy();
@@ -127,9 +132,9 @@ test("sse publishes a message event to the project", async () => {
       setTimeout(() => {
         req.destroy();
         reject(new Error("sse timeout"));
-      }, 3000);
+      }, 5000);
     });
-    await new Promise((r) => setTimeout(r, 100));
+    await connected; // fire only once the SSE stream is registered
     await call(base, "/api/ask", eng.token, "POST", { toRole: "lead", body: "hi" });
     assert.ok((await got).includes("event: message"));
   } finally {

@@ -1,5 +1,5 @@
 {
-  "name": "@magnusmage/countersign",
+  "name": "countersign",
   "version": "0.0.0",
   "description": "A governed message line for a team of coding agents. Self hosted, role based, with a privacy gate and a done check.",
   "license": "Apache-2.0",
