@@ -8,8 +8,34 @@ import type { Db } from "../db/open.ts";
 import { authenticate, type AuthContext } from "../auth.ts";
 import { ask, reply, inbox, markMessageRead } from "../messaging.ts";
 import { SseHub } from "../sse.ts";
-import { requireFields } from "../../shared/schema.ts";
+import { requireFields, oneOf } from "../../shared/schema.ts";
 import { CountersignError, isCountersignError } from "../../shared/errors.ts";
+import {
+  createLessonAs,
+  suggestLesson,
+  listLessonsAs,
+  approveLessonAs,
+  editLessonAs,
+  dismissLessonAs,
+  retryLessonAs,
+  claimLessonAs,
+  recordOutcomeAs,
+} from "../lessons.ts";
+import {
+  LESSON_SOURCE_KINDS,
+  type LessonSourceKind,
+  type LessonStatus,
+} from "../db/repo/lessons.ts";
+import { reportCohortStatus } from "../cohort.ts";
+
+const LESSON_STATUSES: readonly LessonStatus[] = [
+  "pending",
+  "approved",
+  "claimed",
+  "proposed",
+  "failed",
+  "dismissed",
+];
 
 const MAX_BODY = 64 * 1024;
 
@@ -26,6 +52,11 @@ function statusFor(code: string): number {
     case "COUNTERSIGN_E_TOO_LARGE":
     case "COUNTERSIGN_E_SCHEMA":
       return 400;
+    case "COUNTERSIGN_E_STATE":
+    case "COUNTERSIGN_E_CLAIM":
+      return 409;
+    case "COUNTERSIGN_E_CAP":
+      return 429;
     default:
       return 500;
   }
@@ -110,6 +141,7 @@ async function handle(db: Db, sse: SseHub, req: IncomingMessage, res: ServerResp
       body: str(body["body"]),
       subject: body["subject"] === undefined ? undefined : str(body["subject"]),
       refs: body["refs"],
+      cohortRefs: body["cohortRefs"],
     });
     sse.publish(ctx.projectId, "message", { kind: "ask", threadId: result.threadId });
     sendJson(res, 200, result);
@@ -122,6 +154,7 @@ async function handle(db: Db, sse: SseHub, req: IncomingMessage, res: ServerResp
       threadId: str(body["threadId"]),
       body: str(body["body"]),
       refs: body["refs"],
+      cohortRefs: body["cohortRefs"],
     });
     sse.publish(ctx.projectId, "message", { kind: "reply", threadId: str(body["threadId"]) });
     sendJson(res, 200, result);
@@ -142,6 +175,88 @@ async function handle(db: Db, sse: SseHub, req: IncomingMessage, res: ServerResp
   if (method === "GET" && path === "/api/events") {
     sse.add(ctx.projectId, res);
     return;
+  }
+
+  // Agent reports its own Cohort status (book section 3.5).
+  if (method === "POST" && path === "/api/cohort-status") {
+    const body = requireFields(await readJson(req), ["status"], "cohort-status");
+    const status = reportCohortStatus(db, ctx, body["status"]);
+    sendJson(res, 200, { ok: true, status });
+    return;
+  }
+
+  // Lessons (book sections 3.5, 6.4).
+  if (method === "POST" && path === "/api/lessons/suggest") {
+    const body = requireFields(await readJson(req), ["text"], "suggest");
+    const lesson = suggestLesson(db, ctx, {
+      text: str(body["text"]),
+      threadId: body["threadId"] === undefined ? undefined : str(body["threadId"]),
+      cohortRefs: body["cohortRefs"],
+    });
+    sse.publish(ctx.projectId, "lesson", { kind: "suggested", lessonId: lesson.id });
+    sendJson(res, 200, { lessonId: lesson.id, status: lesson.status });
+    return;
+  }
+
+  if (method === "POST" && path === "/api/lessons") {
+    const body = requireFields(await readJson(req), ["sourceKind", "text"], "lesson");
+    const lesson = createLessonAs(db, ctx, {
+      sourceKind: oneOf<LessonSourceKind>(body["sourceKind"], LESSON_SOURCE_KINDS, "sourceKind"),
+      text: str(body["text"]),
+      threadId: body["threadId"] === undefined ? undefined : str(body["threadId"]),
+      sourceId: body["sourceId"] === undefined ? undefined : str(body["sourceId"]),
+      cohortRefs: body["cohortRefs"],
+    });
+    sendJson(res, 200, lesson);
+    return;
+  }
+
+  if (method === "GET" && path === "/api/lessons") {
+    const statusParam = url.searchParams.get("status");
+    const status =
+      statusParam === null ? undefined : oneOf<LessonStatus>(statusParam, LESSON_STATUSES, "status");
+    sendJson(res, 200, { lessons: listLessonsAs(db, ctx, status) });
+    return;
+  }
+
+  // /api/lessons/:id/<action>
+  const lessonAction = /^\/api\/lessons\/([^/]+)\/([a-z]+)$/.exec(path);
+  if (method === "POST" && lessonAction) {
+    const id = lessonAction[1]!;
+    const action = lessonAction[2]!;
+    switch (action) {
+      case "approve":
+        sendJson(res, 200, approveLessonAs(db, ctx, id));
+        return;
+      case "dismiss":
+        sendJson(res, 200, dismissLessonAs(db, ctx, id));
+        return;
+      case "retry":
+        sendJson(res, 200, retryLessonAs(db, ctx, id));
+        return;
+      case "edit": {
+        const body = requireFields(await readJson(req), ["text"], "edit");
+        sendJson(res, 200, editLessonAs(db, ctx, id, str(body["text"])));
+        return;
+      }
+      case "claim":
+        sendJson(res, 200, claimLessonAs(db, ctx, id));
+        return;
+      case "outcome": {
+        const body = requireFields(await readJson(req), ["claimToken", "result"], "outcome");
+        const result = oneOf<"proposed" | "failed">(
+          body["result"],
+          ["proposed", "failed"],
+          "result",
+        );
+        const detail = body["detail"] === undefined ? null : str(body["detail"]);
+        sendJson(res, 200, recordOutcomeAs(db, ctx, id, str(body["claimToken"]), result, detail));
+        return;
+      }
+      default:
+        sendJson(res, 404, { error: "not found" });
+        return;
+    }
   }
 
   sendJson(res, 404, { error: "not found" });
