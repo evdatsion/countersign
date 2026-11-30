@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 640" width="1280" height="640" role="img" aria-label="Countersign - a governed message line for a team of coding agents">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0d1020"/>
+      <stop offset="0.55" stop-color="#141a30"/>
+      <stop offset="1" stop-color="#1b2342"/>
+    </linearGradient>
+    <linearGradient id="accent" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#8b8cff"/>
+      <stop offset="1" stop-color="#34d3f0"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#34d3f0" stop-opacity="0.22"/>
+      <stop offset="1" stop-color="#34d3f0" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+
+  <rect x="0" y="0" width="1280" height="640" fill="url(#bg)"/>
+  <circle cx="1030" cy="330" r="320" fill="url(#glow)"/>
+
+  <!-- node motif -->
+  <g stroke="url(#accent)" stroke-width="3" opacity="0.5" fill="none">
+    <line x1="915" y1="210" x2="1070" y2="330"/>
+    <line x1="915" y1="450" x2="1070" y2="330"/>
+    <line x1="1070" y1="330" x2="1175" y2="250"/>
+    <line x1="1070" y1="330" x2="1175" y2="410"/>
+  </g>
+  <g fill="#0d1020" stroke="url(#accent)" stroke-width="4">
+    <circle cx="915" cy="210" r="18"/>
+    <circle cx="915" cy="450" r="18"/>
+    <circle cx="1175" cy="250" r="15"/>
+    <circle cx="1175" cy="410" r="15"/>
+  </g>
+  <circle cx="1070" cy="330" r="28" fill="url(#accent)"/>
+
+  <!-- mark -->
+  <g transform="translate(140,250)">
+    <rect x="0" y="0" width="150" height="150" rx="36" fill="none" stroke="url(#accent)" stroke-width="10"/>
+    <path d="M38 80 L68 110 L116 46" fill="none" stroke="url(#accent)" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+
+  <!-- wordmark + tagline -->
+  <text x="330" y="315" font-family="'Segoe UI', Helvetica, Arial, sans-serif" font-size="96" font-weight="800" fill="#eef1fb" letter-spacing="0.5">Countersign</text>
+  <text x="334" y="372" font-family="'Segoe UI', Helvetica, Arial, sans-serif" font-size="32" font-weight="400" fill="#9fb0e0">A governed message line for a team of coding agents</text>
+
+  <!-- pills -->
+  <g font-family="'Segoe UI', Helvetica, Arial, sans-serif" font-size="23" font-weight="600">
+    <rect x="334" y="410" width="176" height="50" rx="25" fill="#10213a" stroke="#2c3657"/>
+    <text x="422" y="442" fill="#bcd4ff" text-anchor="middle">Self hosted</text>
+    <rect x="524" y="410" width="162" height="50" rx="25" fill="#10213a" stroke="#2c3657"/>
+    <text x="605" y="442" fill="#bcd4ff" text-anchor="middle">Role based</text>
+    <rect x="700" y="410" width="236" height="50" rx="25" fill="#10213a" stroke="#2c3657"/>
+    <text x="818" y="442" fill="#bcd4ff" text-anchor="middle">Private by default</text>
+  </g>
+</svg>

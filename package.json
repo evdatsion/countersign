@@ -1,0 +1,44 @@
+{
+  "name": "@magnusmage/countersign",
+  "version": "0.0.0",
+  "description": "A governed message line for a team of coding agents. Self hosted, role based, with a privacy gate and a done check.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "engines": {
+    "node": ">=24.14"
+  },
+  "bin": {
+    "countersign": "dist/cli/index.js",
+    "csign": "dist/cli/index.js"
+  },
+  "keywords": [
+    "coding-agents",
+    "agent-coordination",
+    "developer-tools",
+    "self-hosted",
+    "governance",
+    "privacy",
+    "mcp",
+    "claude-code"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/evdatsion/countersign.git"
+  },
+  "homepage": "https://github.com/evdatsion/countersign#readme",
+  "bugs": {
+    "url": "https://github.com/evdatsion/countersign/issues"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE",
+    "THIRD_PARTY_NOTICES"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test",
+    "check": "npm run typecheck && npm run test"
+  }
+}

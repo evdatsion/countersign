@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 320" width="1000" height="320" role="img" aria-label="Roadmap: first release, then independent reviews and trust records, then end to end encryption and more clients">
+  <defs>
+    <linearGradient id="rbg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0d1020"/><stop offset="0.55" stop-color="#141a30"/><stop offset="1" stop-color="#1b2342"/>
+    </linearGradient>
+    <linearGradient id="racc" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#8b8cff"/><stop offset="1" stop-color="#34d3f0"/>
+    </linearGradient>
+  </defs>
+
+  <rect x="0" y="0" width="1000" height="320" rx="22" fill="url(#rbg)"/>
+  <rect x="0.75" y="0.75" width="998.5" height="318.5" rx="21.25" fill="none" stroke="#2c3657" stroke-width="1.5"/>
+
+  <!-- timeline -->
+  <line x1="180" y1="58" x2="820" y2="58" stroke="#39436a" stroke-width="3"/>
+  <circle cx="180" cy="58" r="8" fill="url(#racc)"/>
+  <circle cx="500" cy="58" r="8" fill="#0d1020" stroke="url(#racc)" stroke-width="3"/>
+  <circle cx="820" cy="58" r="8" fill="#0d1020" stroke="url(#racc)" stroke-width="3"/>
+
+  <g font-family="'Segoe UI', Helvetica, Arial, sans-serif">
+    <!-- First release -->
+    <rect x="30" y="86" width="300" height="208" rx="16" fill="#101c3a" stroke="url(#racc)" stroke-width="2"/>
+    <text x="52" y="120" font-size="18" font-weight="800" fill="#eef1fb">First release</text>
+    <rect x="212" y="104" width="96" height="24" rx="12" fill="#12305a" stroke="#2c3657"/>
+    <text x="260" y="121" text-anchor="middle" font-size="12" font-weight="600" fill="#9ad8ff">building now</text>
+    <g font-size="13.5" fill="#cfe0ff">
+      <text x="68" y="154">Projects, roles, tokens</text>
+      <text x="68" y="180">Role based messaging</text>
+      <text x="68" y="206">Delivery into sessions</text>
+      <text x="68" y="232">Privacy gate and dashboard</text>
+      <text x="68" y="258">Done check</text>
+      <text x="68" y="284">Shared decisions</text>
+    </g>
+    <g fill="url(#racc)"><circle cx="56" cy="150" r="3.5"/><circle cx="56" cy="176" r="3.5"/><circle cx="56" cy="202" r="3.5"/><circle cx="56" cy="228" r="3.5"/><circle cx="56" cy="254" r="3.5"/><circle cx="56" cy="280" r="3.5"/></g>
+
+    <!-- Next -->
+    <rect x="350" y="86" width="300" height="208" rx="16" fill="#111a30" stroke="#2c3657" stroke-width="1.5"/>
+    <text x="372" y="120" font-size="18" font-weight="800" fill="#eef1fb">Next</text>
+    <rect x="552" y="104" width="76" height="24" rx="12" fill="#1a2238" stroke="#2c3657"/>
+    <text x="590" y="121" text-anchor="middle" font-size="12" font-weight="600" fill="#9fb0e0">planned</text>
+    <g font-size="13.5" fill="#cfe0ff">
+      <text x="388" y="154">Independent reviews</text>
+      <text x="388" y="180">Trust record per agent</text>
+      <text x="388" y="206">Signed change records</text>
+    </g>
+    <g fill="#6f74f1"><circle cx="376" cy="150" r="3.5"/><circle cx="376" cy="176" r="3.5"/><circle cx="376" cy="202" r="3.5"/></g>
+
+    <!-- Later -->
+    <rect x="670" y="86" width="300" height="208" rx="16" fill="#111a30" stroke="#2c3657" stroke-width="1.5"/>
+    <text x="692" y="120" font-size="18" font-weight="800" fill="#eef1fb">Later</text>
+    <rect x="872" y="104" width="76" height="24" rx="12" fill="#1a2238" stroke="#2c3657"/>
+    <text x="910" y="121" text-anchor="middle" font-size="12" font-weight="600" fill="#9fb0e0">planned</text>
+    <g font-size="13.5" fill="#cfe0ff">
+      <text x="708" y="154">End to end encryption</text>
+      <text x="708" y="180">More agent clients</text>
+    </g>
+    <g fill="#6f74f1"><circle cx="696" cy="150" r="3.5"/><circle cx="696" cy="176" r="3.5"/></g>
+  </g>
+</svg>

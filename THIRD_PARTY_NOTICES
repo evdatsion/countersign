@@ -1,0 +1,13 @@
+Third party notices
+====================
+
+Countersign bundles no third party source code yet. As components are adapted into
+this repository, each is listed here with its origin, license, and the files it
+covers, and its source files carry a short origin header.
+
+Planned components (not yet vendored), with their licenses:
+
+- gitleaks default rule set (MIT) https://github.com/gitleaks/gitleaks
+  Secret patterns used by the privacy gate. The rule data only, not the binary.
+
+This list is updated whenever a component is added.

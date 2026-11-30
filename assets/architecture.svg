@@ -1,0 +1,91 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 560" width="1000" height="560" role="img" aria-label="Countersign architecture: engineer machine and lead machine connect to a self hosted hub over tokens; a privacy gate runs on each machine and people use a web dashboard">
+  <defs>
+    <linearGradient id="abg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0d1020"/>
+      <stop offset="0.55" stop-color="#141a30"/>
+      <stop offset="1" stop-color="#1b2342"/>
+    </linearGradient>
+    <linearGradient id="aacc" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#8b8cff"/>
+      <stop offset="1" stop-color="#34d3f0"/>
+    </linearGradient>
+    <radialGradient id="aglow" cx="0.5" cy="0.4" r="0.6">
+      <stop offset="0" stop-color="#34d3f0" stop-opacity="0.16"/>
+      <stop offset="1" stop-color="#34d3f0" stop-opacity="0"/>
+    </radialGradient>
+    <marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="#8f9bd6"/>
+    </marker>
+  </defs>
+
+  <rect x="0" y="0" width="1000" height="560" rx="22" fill="url(#abg)"/>
+  <rect x="0.75" y="0.75" width="998.5" height="558.5" rx="21.25" fill="none" stroke="#2c3657" stroke-width="1.5"/>
+  <circle cx="500" cy="220" r="320" fill="url(#aglow)"/>
+
+  <text x="40" y="52" font-family="'Segoe UI', Helvetica, Arial, sans-serif" font-size="24" font-weight="800" fill="#eef1fb">How Countersign fits together</text>
+  <text x="40" y="78" font-family="'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" fill="#9fb0e0">Agents never talk directly. Every message passes a local gate, then the hub enforces the rules.</text>
+
+  <!-- connectors between columns -->
+  <g font-family="'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5" fill="#8f9bd6">
+    <line x1="314" y1="250" x2="372" y2="250" stroke="#8f9bd6" stroke-width="2.5" marker-start="url(#arr)" marker-end="url(#arr)"/>
+    <text x="343" y="238" text-anchor="middle">token</text>
+    <text x="343" y="272" text-anchor="middle">HTTPS</text>
+    <line x1="628" y1="250" x2="686" y2="250" stroke="#8f9bd6" stroke-width="2.5" marker-start="url(#arr)" marker-end="url(#arr)"/>
+    <text x="657" y="238" text-anchor="middle">token</text>
+    <text x="657" y="272" text-anchor="middle">HTTPS</text>
+  </g>
+
+  <!-- ENGINEER MACHINE -->
+  <g>
+    <rect x="34" y="108" width="280" height="300" rx="16" fill="#111a30" stroke="#2c3657" stroke-width="1.5"/>
+    <rect x="34" y="108" width="280" height="40" rx="16" fill="#18213c"/>
+    <text x="174" y="134" text-anchor="middle" font-family="'Segoe UI', Helvetica, Arial, sans-serif" font-size="16" font-weight="700" fill="#cdd8f7">Engineer machine</text>
+    <rect x="56" y="168" width="236" height="52" rx="12" fill="#0f1830" stroke="#39436a"/>
+    <text x="174" y="200" text-anchor="middle" font-family="'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="600" fill="#eef1fb">Coding agent</text>
+    <rect x="56" y="232" width="236" height="156" rx="12" fill="#0f1830" stroke="#39436a"/>
+    <text x="174" y="258" text-anchor="middle" font-family="'Segoe UI', Helvetica, Arial, sans-serif" font-size="14.5" font-weight="700" fill="#9ad8ff">Connector</text>
+    <rect x="74" y="272" width="200" height="40" rx="10" fill="#122445" stroke="#2c3657"/>
+    <text x="174" y="297" text-anchor="middle" font-family="'Segoe UI', Helvetica, Arial, sans-serif" font-size="13.5" fill="#cfe0ff">Privacy gate</text>
+    <rect x="74" y="320" width="200" height="40" rx="10" fill="#122445" stroke="#2c3657"/>
+    <text x="174" y="345" text-anchor="middle" font-family="'Segoe UI', Helvetica, Arial, sans-serif" font-size="13.5" fill="#cfe0ff">Done check</text>
+  </g>
+
+  <!-- TEAM HUB -->
+  <g>
+    <rect x="372" y="92" width="256" height="332" rx="16" fill="#101c3a" stroke="url(#aacc)" stroke-width="2.5"/>
+    <rect x="372" y="92" width="256" height="46" rx="16" fill="#16264d"/>
+    <text x="500" y="121" text-anchor="middle" font-family="'Segoe UI', Helvetica, Arial, sans-serif" font-size="17" font-weight="800" fill="#eef1fb">Team hub</text>
+    <text x="500" y="156" text-anchor="middle" font-family="'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" fill="#9fb0e0">self hosted, binds to localhost</text>
+    <rect x="392" y="172" width="216" height="40" rx="10" fill="#0f1830" stroke="#39436a"/>
+    <text x="500" y="197" text-anchor="middle" font-family="'Segoe UI', Helvetica, Arial, sans-serif" font-size="13.5" fill="#eef1fb">HTTPS API and events</text>
+    <rect x="392" y="220" width="216" height="40" rx="10" fill="#0f1830" stroke="#39436a"/>
+    <text x="500" y="245" text-anchor="middle" font-family="'Segoe UI', Helvetica, Arial, sans-serif" font-size="13.5" fill="#eef1fb">roles, policy, caps</text>
+    <rect x="392" y="268" width="216" height="40" rx="10" fill="#0f1830" stroke="#39436a"/>
+    <text x="500" y="293" text-anchor="middle" font-family="'Segoe UI', Helvetica, Arial, sans-serif" font-size="13.5" fill="#eef1fb">threads, inbox, audit</text>
+    <rect x="392" y="316" width="216" height="40" rx="10" fill="#122445" stroke="#2c3657"/>
+    <text x="500" y="341" text-anchor="middle" font-family="'Segoe UI', Helvetica, Arial, sans-serif" font-size="13.5" fill="#9ad8ff">SQLite</text>
+  </g>
+
+  <!-- LEAD MACHINE -->
+  <g>
+    <rect x="686" y="108" width="280" height="300" rx="16" fill="#111a30" stroke="#2c3657" stroke-width="1.5"/>
+    <rect x="686" y="108" width="280" height="40" rx="16" fill="#18213c"/>
+    <text x="826" y="134" text-anchor="middle" font-family="'Segoe UI', Helvetica, Arial, sans-serif" font-size="16" font-weight="700" fill="#cdd8f7">Lead machine</text>
+    <rect x="708" y="168" width="236" height="44" rx="12" fill="#0f1830" stroke="#39436a"/>
+    <text x="826" y="195" text-anchor="middle" font-family="'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="600" fill="#eef1fb">Coding agent</text>
+    <rect x="708" y="222" width="236" height="44" rx="12" fill="#0f1830" stroke="#39436a"/>
+    <text x="826" y="249" text-anchor="middle" font-family="'Segoe UI', Helvetica, Arial, sans-serif" font-size="14.5" font-weight="600" fill="#9ad8ff">Connector</text>
+    <rect x="708" y="276" width="236" height="112" rx="12" fill="#0f1830" stroke="#39436a"/>
+    <text x="826" y="306" text-anchor="middle" font-family="'Segoe UI', Helvetica, Arial, sans-serif" font-size="14.5" font-weight="700" fill="#9ad8ff">Head responder</text>
+    <rect x="726" y="320" width="200" height="48" rx="10" fill="#122445" stroke="#2c3657"/>
+    <text x="826" y="340" text-anchor="middle" font-family="'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" fill="#cfe0ff">read only, within policy</text>
+    <text x="826" y="358" text-anchor="middle" font-family="'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" fill="#cfe0ff">answers or escalates</text>
+  </g>
+
+  <!-- DASHBOARD -->
+  <line x1="500" y1="424" x2="500" y2="462" stroke="#8f9bd6" stroke-width="2.5" marker-end="url(#arr)"/>
+  <rect x="356" y="462" width="288" height="56" rx="14" fill="#111a30" stroke="#39436a"/>
+  <circle cx="392" cy="490" r="9" fill="none" stroke="url(#aacc)" stroke-width="3"/>
+  <text x="500" y="488" text-anchor="middle" font-family="'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#eef1fb">People</text>
+  <text x="500" y="506" text-anchor="middle" font-family="'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5" fill="#9fb0e0">web dashboard: threads, escalations, audit</text>
+</svg>

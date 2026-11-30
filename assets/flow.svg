@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 440" width="1000" height="440" role="img" aria-label="How a question flows: an engineer agent asks, the privacy gate scans and trims, the hub delivers to the lead or responder, and the answer returns to the session">
+  <defs>
+    <linearGradient id="fbg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0d1020"/><stop offset="0.55" stop-color="#141a30"/><stop offset="1" stop-color="#1b2342"/>
+    </linearGradient>
+    <linearGradient id="facc" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#8b8cff"/><stop offset="1" stop-color="#34d3f0"/>
+    </linearGradient>
+    <marker id="farr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="#8f9bd6"/>
+    </marker>
+  </defs>
+
+  <rect x="0" y="0" width="1000" height="440" rx="22" fill="url(#fbg)"/>
+  <rect x="0.75" y="0.75" width="998.5" height="438.5" rx="21.25" fill="none" stroke="#2c3657" stroke-width="1.5"/>
+
+  <text x="40" y="50" font-family="'Segoe UI', Helvetica, Arial, sans-serif" font-size="24" font-weight="800" fill="#eef1fb">How a question flows</text>
+  <text x="40" y="76" font-family="'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" fill="#9fb0e0">No copy and paste. A question leaves only after the gate clears it, and the answer comes back into the session.</text>
+
+  <!-- step cards -->
+  <g font-family="'Segoe UI', Helvetica, Arial, sans-serif">
+    <rect x="36" y="150" width="186" height="110" rx="14" fill="#111a30" stroke="#2c3657" stroke-width="1.5"/>
+    <text x="129" y="200" text-anchor="middle" font-size="16" font-weight="700" fill="#eef1fb">Engineer</text>
+    <text x="129" y="222" text-anchor="middle" font-size="16" font-weight="700" fill="#eef1fb">agent</text>
+
+    <rect x="284" y="150" width="186" height="110" rx="14" fill="#111a30" stroke="#2c3657" stroke-width="1.5"/>
+    <text x="377" y="200" text-anchor="middle" font-size="16" font-weight="700" fill="#9ad8ff">Privacy gate</text>
+    <text x="377" y="222" text-anchor="middle" font-size="12.5" fill="#9fb0e0">on this machine</text>
+
+    <rect x="532" y="150" width="186" height="110" rx="14" fill="#101c3a" stroke="url(#facc)" stroke-width="2.5"/>
+    <text x="625" y="200" text-anchor="middle" font-size="16" font-weight="800" fill="#eef1fb">Hub</text>
+    <text x="625" y="222" text-anchor="middle" font-size="12.5" fill="#9fb0e0">policy and audit</text>
+
+    <rect x="780" y="150" width="186" height="110" rx="14" fill="#111a30" stroke="#2c3657" stroke-width="1.5"/>
+    <text x="873" y="200" text-anchor="middle" font-size="16" font-weight="700" fill="#eef1fb">Lead or</text>
+    <text x="873" y="222" text-anchor="middle" font-size="16" font-weight="700" fill="#eef1fb">responder</text>
+  </g>
+
+  <!-- ask path arrows (top) -->
+  <g font-family="'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5" fill="#9fb0e0">
+    <line x1="222" y1="205" x2="282" y2="205" stroke="#8f9bd6" stroke-width="2.5" marker-end="url(#farr)"/>
+    <text x="252" y="140" text-anchor="middle" fill="#cfe0ff">1 · cs_ask</text>
+    <line x1="470" y1="205" x2="530" y2="205" stroke="#8f9bd6" stroke-width="2.5" marker-end="url(#farr)"/>
+    <text x="500" y="133" text-anchor="middle" fill="#cfe0ff">2 · scan</text>
+    <text x="500" y="147" text-anchor="middle">and trim</text>
+    <line x1="718" y1="205" x2="778" y2="205" stroke="#8f9bd6" stroke-width="2.5" marker-end="url(#farr)"/>
+    <text x="748" y="133" text-anchor="middle" fill="#cfe0ff">3 · deliver</text>
+    <text x="748" y="147" text-anchor="middle">at next turn</text>
+  </g>
+
+  <!-- answer path (return) -->
+  <polyline points="873,260 873,322 129,322 129,262" fill="none" stroke="#8f9bd6" stroke-width="2.5" marker-end="url(#farr)"/>
+  <g font-family="'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5">
+    <text x="640" y="313" text-anchor="middle" fill="#cfe0ff">4 · answer within policy, or escalate to a person</text>
+    <text x="300" y="313" text-anchor="middle" fill="#cfe0ff">5 · returns into the session</text>
+  </g>
+
+  <!-- done check note -->
+  <rect x="36" y="366" width="930" height="46" rx="12" fill="#122445" stroke="#2c3657"/>
+  <circle cx="66" cy="389" r="9" fill="none" stroke="url(#facc)" stroke-width="3"/>
+  <path d="M61 389 L65 393 L71 385" fill="none" stroke="url(#facc)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="90" y="394" font-family="'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" fill="#cfe0ff">A done report runs the done check locally first, so the hub only ever accepts a verified result.</text>
+</svg>
