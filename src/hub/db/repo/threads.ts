@@ -1,0 +1,63 @@
+import type { Db } from "../open.ts";
+import { newId } from "../../../shared/ids.ts";
+import { nowIso } from "../../../shared/time.ts";
+
+export type ThreadState = "open" | "waiting" | "answered" | "escalated" | "closed";
+
+export interface Thread {
+  id: string;
+  projectId: string;
+  kind: string;
+  subject: string | null;
+  state: ThreadState;
+  createdBy: string;
+  createdAt: string;
+}
+
+interface ThreadRow {
+  id: string;
+  project_id: string;
+  kind: string;
+  subject: string | null;
+  state: ThreadState;
+  created_by: string;
+  created_at: string;
+}
+
+export interface NewThread {
+  projectId: string;
+  kind: string;
+  subject?: string | null;
+  createdBy: string;
+}
+
+export function createThread(db: Db, input: NewThread): Thread {
+  const id = newId("thr");
+  const createdAt = nowIso();
+  const subject = input.subject ?? null;
+  db.prepare(
+    "INSERT INTO threads (id, project_id, kind, subject, state, created_by, created_at) VALUES (?, ?, ?, ?, 'open', ?, ?)",
+  ).run(id, input.projectId, input.kind, subject, input.createdBy, createdAt);
+  return { id, projectId: input.projectId, kind: input.kind, subject, state: "open", createdBy: input.createdBy, createdAt };
+}
+
+function map(r: ThreadRow): Thread {
+  return {
+    id: r.id,
+    projectId: r.project_id,
+    kind: r.kind,
+    subject: r.subject,
+    state: r.state,
+    createdBy: r.created_by,
+    createdAt: r.created_at,
+  };
+}
+
+export function getThread(db: Db, id: string): Thread | undefined {
+  const r = db.prepare("SELECT * FROM threads WHERE id = ?").get(id) as ThreadRow | undefined;
+  return r ? map(r) : undefined;
+}
+
+export function setThreadState(db: Db, id: string, state: ThreadState): void {
+  db.prepare("UPDATE threads SET state = ? WHERE id = ?").run(state, id);
+}
