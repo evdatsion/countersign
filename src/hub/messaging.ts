@@ -37,6 +37,7 @@ export interface AskInput {
   subject?: string;
   refs?: unknown;
   cohortRefs?: unknown;
+  gateReport?: unknown;
 }
 
 export interface AskResult {
@@ -62,6 +63,7 @@ export function ask(db: Db, ctx: AuthContext, input: AskInput): AskResult {
       body: input.body,
       refs: input.refs,
       cohortRefs: input.cohortRefs,
+      gateReport: input.gateReport,
     });
     const recipients = recipientsForRole(db, ctx.projectId, input.toRole, ctx.agentId);
     for (const agentId of recipients) queueDelivery(db, msg.id, agentId);
@@ -83,6 +85,7 @@ export interface ReplyInput {
   body: string;
   refs?: unknown;
   cohortRefs?: unknown;
+  gateReport?: unknown;
 }
 
 export interface ReplyResult {
@@ -104,6 +107,7 @@ export function reply(db: Db, ctx: AuthContext, input: ReplyInput): ReplyResult 
       body: input.body,
       refs: input.refs,
       cohortRefs: input.cohortRefs,
+      gateReport: input.gateReport,
     });
     const recipients = threadParticipants(db, thread.id, thread.createdBy, ctx.agentId);
     for (const agentId of recipients) queueDelivery(db, msg.id, agentId);

@@ -13,6 +13,7 @@ export interface AskArgs {
   subject?: string;
   refs?: unknown;
   cohortRefs?: unknown;
+  gateReport?: unknown;
 }
 
 export interface ReplyArgs {
@@ -20,6 +21,7 @@ export interface ReplyArgs {
   body: string;
   refs?: unknown;
   cohortRefs?: unknown;
+  gateReport?: unknown;
 }
 
 export interface SuggestLessonArgs {
@@ -77,6 +79,7 @@ export class HubClient {
       subject: args.subject,
       refs: args.refs,
       cohortRefs: args.cohortRefs,
+      gateReport: args.gateReport,
     });
   }
 
@@ -87,6 +90,7 @@ export class HubClient {
       body: args.body,
       refs: args.refs,
       cohortRefs: args.cohortRefs,
+      gateReport: args.gateReport,
     });
   }
 
