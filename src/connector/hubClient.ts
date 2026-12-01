@@ -12,12 +12,20 @@ export interface AskArgs {
   body: string;
   subject?: string;
   refs?: unknown;
+  cohortRefs?: unknown;
 }
 
 export interface ReplyArgs {
   threadId: string;
   body: string;
   refs?: unknown;
+  cohortRefs?: unknown;
+}
+
+export interface SuggestLessonArgs {
+  text: string;
+  threadId?: string;
+  cohortRefs?: unknown;
 }
 
 interface ErrorBody {
@@ -68,6 +76,7 @@ export class HubClient {
       body: args.body,
       subject: args.subject,
       refs: args.refs,
+      cohortRefs: args.cohortRefs,
     });
   }
 
@@ -77,6 +86,7 @@ export class HubClient {
       threadId: args.threadId,
       body: args.body,
       refs: args.refs,
+      cohortRefs: args.cohortRefs,
     });
   }
 
@@ -88,5 +98,19 @@ export class HubClient {
   /** Mark a delivered message read. */
   read(messageId: string): Promise<unknown> {
     return this.#send("POST", "/api/read", { messageId });
+  }
+
+  /** Suggest a lesson for the lead to approve (the `cs_lesson` path). */
+  suggestLesson(args: SuggestLessonArgs): Promise<unknown> {
+    return this.#send("POST", "/api/lessons/suggest", {
+      text: args.text,
+      threadId: args.threadId,
+      cohortRefs: args.cohortRefs,
+    });
+  }
+
+  /** Report this agent's own Cohort status to the hub. */
+  reportCohortStatus(status: string): Promise<unknown> {
+    return this.#send("POST", "/api/cohort-status", { status });
   }
 }
