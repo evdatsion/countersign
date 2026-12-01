@@ -1,11 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { AddressInfo } from "node:net";
+import type { Db } from "../../src/hub/db/open.ts";
 import { openDb } from "../../src/hub/db/open.ts";
 import { createProject } from "../../src/hub/db/repo/projects.ts";
 import { createAgent, revokeAgent, getAgent } from "../../src/hub/db/repo/agents.ts";
 import { createHubServer } from "../../src/hub/http/server.ts";
 import { readAudit } from "../../src/hub/audit.ts";
+import { adminCreateLesson, adminApproveLesson } from "../../src/hub/admin.ts";
 
 interface LessonBody {
   id: string;
@@ -49,45 +51,33 @@ async function json<T>(res: Response): Promise<T> {
   return (await res.json()) as T;
 }
 
-async function createApprovedLesson(base: string, leadToken: string): Promise<string> {
-  const created = await json<LessonBody>(
-    await call(base, "/api/lessons", leadToken, "POST", {
-      sourceKind: "decision_answer",
-      text: "never skip the integration suite",
-    }),
-  );
-  await call(base, `/api/lessons/${created.id}/approve`, leadToken, "POST", {});
-  return created.id;
+/** Seed an approved lesson the human way: created + approved on the hub (admin), no token. */
+function seedApproved(db: Db, projectId: string): string {
+  const lesson = adminCreateLesson(db, {
+    projectId,
+    sourceKind: "decision_answer",
+    text: "never skip the integration suite",
+  });
+  adminApproveLesson(db, lesson.id);
+  return lesson.id;
 }
 
-test("a lesson runs pending -> approved -> claimed -> proposed through the HTTP API", async () => {
-  const { lead, server, base } = await startServer();
+test("after human approval a lesson runs claimed -> proposed through the HTTP API", async () => {
+  const { db, project, lead, server, base } = await startServer();
   try {
-    const created = await json<LessonBody>(
-      await call(base, "/api/lessons", lead.token, "POST", {
-        sourceKind: "decision_answer",
-        text: "pin donor commits",
-      }),
-    );
-    assert.equal(created.status, "pending");
-
-    const approved = await json<LessonBody>(
-      await call(base, `/api/lessons/${created.id}/approve`, lead.token, "POST", {}),
-    );
-    assert.equal(approved.status, "approved");
+    const id = seedApproved(db, project.id);
 
     const listed = await json<{ lessons: LessonBody[] }>(
       await call(base, "/api/lessons?status=approved", lead.token),
     );
     assert.equal(listed.lessons.length, 1);
+    assert.equal(listed.lessons[0]!.id, id);
 
-    const claim = await json<ClaimBody>(
-      await call(base, `/api/lessons/${created.id}/claim`, lead.token, "POST", {}),
-    );
+    const claim = await json<ClaimBody>(await call(base, `/api/lessons/${id}/claim`, lead.token, "POST", {}));
     assert.ok(claim.claimToken.startsWith("clm_"));
 
     const outcome = await json<LessonBody>(
-      await call(base, `/api/lessons/${created.id}/outcome`, lead.token, "POST", {
+      await call(base, `/api/lessons/${id}/outcome`, lead.token, "POST", {
         claimToken: claim.claimToken,
         result: "proposed",
         detail: "accepted by cohort",
@@ -99,23 +89,49 @@ test("a lesson runs pending -> approved -> claimed -> proposed through the HTTP 
   }
 });
 
-test("a second claim returns 409", async () => {
-  const { lead, server, base } = await startServer();
+test("approval is human-only: approve/edit/dismiss/retry refuse every agent token (403, audited)", async () => {
+  const { db, project, lead, eng, server, base } = await startServer();
   try {
-    const id = await createApprovedLesson(base, lead.token);
-    const first = await call(base, `/api/lessons/${id}/claim`, lead.token, "POST", {});
-    assert.equal(first.status, 200);
-    const second = await call(base, `/api/lessons/${id}/claim`, lead.token, "POST", {});
-    assert.equal(second.status, 409);
+    const pending = adminCreateLesson(db, {
+      projectId: project.id,
+      sourceKind: "agent_suggestion",
+      text: "x",
+    });
+    for (const token of [lead.token, eng.token]) {
+      for (const action of ["approve", "edit", "dismiss", "retry"]) {
+        const res = await call(base, `/api/lessons/${pending.id}/${action}`, token, "POST", { text: "t" });
+        assert.equal(res.status, 403, `${action} with a ${token === lead.token ? "lead" : "engineer"} token`);
+      }
+    }
+    // the lesson is untouched, still pending
+    assert.equal(adminListLessonsStatus(db, pending.id), "pending");
+    // each refusal was audited
+    const denied = readAudit(db, project.id).filter((a) => a.action.endsWith(".denied"));
+    assert.equal(denied.length, 8); // 4 actions x 2 tokens
+  } finally {
+    server.close();
+  }
+});
+
+function adminListLessonsStatus(db: Db, id: string): string {
+  return (db.prepare("SELECT status FROM lessons WHERE id = ?").get(id) as { status: string }).status;
+}
+
+test("a second claim returns 409", async () => {
+  const { db, project, lead, server, base } = await startServer();
+  try {
+    const id = seedApproved(db, project.id);
+    assert.equal((await call(base, `/api/lessons/${id}/claim`, lead.token, "POST", {})).status, 200);
+    assert.equal((await call(base, `/api/lessons/${id}/claim`, lead.token, "POST", {})).status, 409);
   } finally {
     server.close();
   }
 });
 
 test("claim and outcome are rejected for an engineer token (403)", async () => {
-  const { lead, eng, server, base } = await startServer();
+  const { db, project, lead, eng, server, base } = await startServer();
   try {
-    const id = await createApprovedLesson(base, lead.token);
+    const id = seedApproved(db, project.id);
     assert.equal((await call(base, `/api/lessons/${id}/claim`, eng.token, "POST", {})).status, 403);
     const claim = await json<ClaimBody>(await call(base, `/api/lessons/${id}/claim`, lead.token, "POST", {}));
     const out = await call(base, `/api/lessons/${id}/outcome`, eng.token, "POST", {
@@ -123,7 +139,6 @@ test("claim and outcome are rejected for an engineer token (403)", async () => {
       result: "proposed",
     });
     assert.equal(out.status, 403);
-    // listing approved lessons is lead-only too
     assert.equal((await call(base, "/api/lessons?status=approved", eng.token)).status, 403);
   } finally {
     server.close();
@@ -131,9 +146,9 @@ test("claim and outcome are rejected for an engineer token (403)", async () => {
 });
 
 test("a revoked lead token is rejected (401)", async () => {
-  const { db, lead, server, base } = await startServer();
+  const { db, project, lead, server, base } = await startServer();
   try {
-    const id = await createApprovedLesson(base, lead.token);
+    const id = seedApproved(db, project.id);
     revokeAgent(db, lead.agent.id, "owner");
     assert.equal((await call(base, `/api/lessons/${id}/claim`, lead.token, "POST", {})).status, 401);
   } finally {
@@ -142,19 +157,19 @@ test("a revoked lead token is rejected (401)", async () => {
 });
 
 test("a lead token from another project cannot reach this project's lesson (404)", async () => {
-  const { lead, otherLead, server, base } = await startServer();
+  const { db, project, otherLead, server, base } = await startServer();
   try {
-    const id = await createApprovedLesson(base, lead.token);
+    const id = seedApproved(db, project.id);
     assert.equal((await call(base, `/api/lessons/${id}/claim`, otherLead.token, "POST", {})).status, 404);
   } finally {
     server.close();
   }
 });
 
-test("outcome with a stale or missing claim token is rejected (409)", async () => {
-  const { lead, server, base } = await startServer();
+test("outcome with a stale or missing claim token is rejected", async () => {
+  const { db, project, lead, server, base } = await startServer();
   try {
-    const id = await createApprovedLesson(base, lead.token);
+    const id = seedApproved(db, project.id);
     await call(base, `/api/lessons/${id}/claim`, lead.token, "POST", {});
     const stale = await call(base, `/api/lessons/${id}/outcome`, lead.token, "POST", {
       claimToken: "clm_stale",
@@ -170,34 +185,33 @@ test("outcome with a stale or missing claim token is rejected (409)", async () =
   }
 });
 
-test("editing after approval is rejected (409)", async () => {
-  const { lead, server, base } = await startServer();
+test("outcome before claim returns 409 (invalid transition)", async () => {
+  const { db, project, lead, server, base } = await startServer();
   try {
-    const id = await createApprovedLesson(base, lead.token);
-    const res = await call(base, `/api/lessons/${id}/edit`, lead.token, "POST", { text: "late edit" });
+    const id = seedApproved(db, project.id);
+    const res = await call(base, `/api/lessons/${id}/outcome`, lead.token, "POST", {
+      claimToken: "clm_any",
+      result: "failed",
+    });
     assert.equal(res.status, 409);
   } finally {
     server.close();
   }
 });
 
-test("invalid transitions over HTTP return 409 (dismiss-then-approve, outcome-before-claim)", async () => {
-  const { lead, server, base } = await startServer();
+test("an agent suggests a lesson; the cap is enforced at 10/day (429)", async () => {
+  const { eng, server, base } = await startServer();
   try {
-    // dismiss then approve
-    const a = await json<LessonBody>(
-      await call(base, "/api/lessons", lead.token, "POST", { sourceKind: "agent_suggestion", text: "x" }),
+    for (let i = 0; i < 10; i++) {
+      const res = await json<LessonBody>(
+        await call(base, "/api/lessons/suggest", eng.token, "POST", { text: `idea ${String(i)}` }),
+      );
+      assert.equal(res.status, "pending");
+    }
+    assert.equal(
+      (await call(base, "/api/lessons/suggest", eng.token, "POST", { text: "one too many" })).status,
+      429,
     );
-    await call(base, `/api/lessons/${a.id}/dismiss`, lead.token, "POST", {});
-    assert.equal((await call(base, `/api/lessons/${a.id}/approve`, lead.token, "POST", {})).status, 409);
-
-    // outcome before claim
-    const id = await createApprovedLesson(base, lead.token);
-    const res = await call(base, `/api/lessons/${id}/outcome`, lead.token, "POST", {
-      claimToken: "clm_any",
-      result: "failed",
-    });
-    assert.equal(res.status, 409);
   } finally {
     server.close();
   }
@@ -213,20 +227,17 @@ test("an agent reports its Cohort status; the hub stores, timestamps and audits 
     const agent = getAgent(db, eng.agent.id)!;
     assert.equal(agent.cohortStatus, "ok");
     assert.ok(agent.cohortCheckedAt);
-    const audited = readAudit(db, eng.agent.projectId).some((a) => a.action === "cohort.status");
-    assert.ok(audited, "a cohort.status audit line was written");
-
-    // an unknown status value is rejected
+    assert.ok(readAudit(db, eng.agent.projectId).some((a) => a.action === "cohort.status"));
     assert.equal((await call(base, "/api/cohort-status", eng.token, "POST", { status: "nope" })).status, 400);
   } finally {
     server.close();
   }
 });
 
-test("every lesson state change is recorded in the audit log", async () => {
-  const { db, lead, server, base, project } = await startServer();
+test("every agent-callable lesson state change is audited", async () => {
+  const { db, project, lead, server, base } = await startServer();
   try {
-    const id = await createApprovedLesson(base, lead.token);
+    const id = seedApproved(db, project.id);
     const claim = await json<ClaimBody>(await call(base, `/api/lessons/${id}/claim`, lead.token, "POST", {}));
     await call(base, `/api/lessons/${id}/outcome`, lead.token, "POST", {
       claimToken: claim.claimToken,
@@ -235,6 +246,7 @@ test("every lesson state change is recorded in the audit log", async () => {
     const actions = readAudit(db, project.id)
       .filter((a) => a.target === id)
       .map((a) => a.action);
+    // created + approved by admin, then claimed + outcome by the lead agent
     assert.deepEqual(actions, ["lesson.create", "lesson.approve", "lesson.claim", "lesson.outcome"]);
   } finally {
     server.close();
