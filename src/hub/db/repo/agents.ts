@@ -5,6 +5,16 @@ import { nowIso } from "../../../shared/time.ts";
 import { newToken } from "../../tokens.ts";
 import { appendAudit } from "../../audit.ts";
 
+/** An agent's self-reported Cohort state (book section 4). */
+export type CohortStatus = "unknown" | "ok" | "unavailable" | "incompatible";
+
+export const COHORT_STATUSES: readonly CohortStatus[] = [
+  "unknown",
+  "ok",
+  "unavailable",
+  "incompatible",
+];
+
 export interface Agent {
   id: string;
   projectId: string;
@@ -12,6 +22,8 @@ export interface Agent {
   kind: AgentKind;
   role: string;
   revokedAt: string | null;
+  cohortStatus: CohortStatus;
+  cohortCheckedAt: string | null;
   createdAt: string;
 }
 
@@ -35,6 +47,8 @@ interface AgentRow {
   kind: AgentKind;
   role: string;
   revoked_at: string | null;
+  cohort_status: CohortStatus;
+  cohort_checked_at: string | null;
   created_at: string;
 }
 
@@ -54,7 +68,17 @@ export function createAgent(db: Db, input: NewAgent, actor: string): CreatedAgen
     detail: { kind: input.kind, role: input.role },
   });
   return {
-    agent: { id, projectId: input.projectId, memberId, kind: input.kind, role: input.role, revokedAt: null, createdAt },
+    agent: {
+      id,
+      projectId: input.projectId,
+      memberId,
+      kind: input.kind,
+      role: input.role,
+      revokedAt: null,
+      cohortStatus: "unknown",
+      cohortCheckedAt: null,
+      createdAt,
+    },
     token,
   };
 }
@@ -62,7 +86,7 @@ export function createAgent(db: Db, input: NewAgent, actor: string): CreatedAgen
 export function getAgent(db: Db, id: string): Agent | undefined {
   const r = db
     .prepare(
-      "SELECT id, project_id, member_id, kind, role, revoked_at, created_at FROM agents WHERE id = ?",
+      "SELECT id, project_id, member_id, kind, role, revoked_at, cohort_status, cohort_checked_at, created_at FROM agents WHERE id = ?",
     )
     .get(id) as AgentRow | undefined;
   return r
@@ -73,9 +97,33 @@ export function getAgent(db: Db, id: string): Agent | undefined {
         kind: r.kind,
         role: r.role,
         revokedAt: r.revoked_at,
+        cohortStatus: r.cohort_status,
+        cohortCheckedAt: r.cohort_checked_at,
         createdAt: r.created_at,
       }
     : undefined;
+}
+
+/**
+ * Record an agent's self-reported Cohort status and stamp the time it was checked.
+ * The hub only stores the report; it never talks to Cohort itself.
+ */
+export function setCohortStatus(db: Db, agentId: string, status: CohortStatus, actor: string): void {
+  const checkedAt = nowIso();
+  const info = db
+    .prepare("UPDATE agents SET cohort_status = ?, cohort_checked_at = ? WHERE id = ?")
+    .run(status, checkedAt, agentId);
+  if (info.changes === 0) return;
+  const agent = getAgent(db, agentId);
+  if (agent) {
+    appendAudit(db, {
+      projectId: agent.projectId,
+      actor,
+      action: "cohort.status",
+      target: agentId,
+      detail: { status, checkedAt },
+    });
+  }
 }
 
 /** Revoke an agent's token. Idempotent: revoking twice keeps the first time. */

@@ -36,6 +36,7 @@ interface MessageRow {
   type: string;
   body: string;
   refs_json: string | null;
+  cohort_refs_json: string | null;
   gate_report_json: string | null;
   created_at: string;
 }
@@ -57,6 +58,7 @@ export function inboxFor(db: Db, agentId: string): Message[] {
     type: r.type,
     body: r.body,
     refs: r.refs_json === null ? null : JSON.parse(r.refs_json),
+    cohortRefs: r.cohort_refs_json === null ? null : JSON.parse(r.cohort_refs_json),
     gateReport: r.gate_report_json === null ? null : JSON.parse(r.gate_report_json),
     createdAt: r.created_at,
   }));
