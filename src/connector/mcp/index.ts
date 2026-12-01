@@ -3,6 +3,7 @@ import type { Readable, Writable } from "node:stream";
 import { HubClient, type HubClientConfig } from "../hubClient.ts";
 import { buildTools } from "../tools.ts";
 import { loadConfig } from "../config.ts";
+import { cohortFromEnv } from "../hooks/run.ts";
 import { runMcpServer } from "./server.ts";
 
 /**
@@ -28,7 +29,7 @@ export function startFromEnv(
   cwd: string = process.cwd(),
   env: NodeJS.ProcessEnv = process.env,
 ): void {
-  runMcpServer(buildTools(new HubClient(resolveConfig(cwd, env))), input, output);
+  runMcpServer(buildTools(new HubClient(resolveConfig(cwd, env)), cohortFromEnv(env)), input, output);
 }
 
 // Run only when executed directly, not when imported by tests.

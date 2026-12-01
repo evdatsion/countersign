@@ -1,0 +1,94 @@
+import type { HubClient } from "../hubClient.ts";
+import type { CohortClient } from "../cohort/client.ts";
+import { buildCohortBrief } from "../cohort/brief.ts";
+import { fenceMessage } from "../../shared/fence.ts";
+
+/**
+ * Delivery hook logic (book sections 3.3, 6.2). These functions are pure over their
+ * clients so they can be tested without a real Claude Code session or hub process.
+ *
+ * Messages are fenced as data before injection, and marked read only after a successful
+ * fetch (at-least-once, deduplicated by message id: a message already marked read does
+ * not come back on the next inbox fetch).
+ */
+
+export interface InboxMessage {
+  id: string;
+  fromAgent: string;
+  toRole: string | null;
+  threadId: string;
+  type: string;
+  body: string;
+}
+
+interface InboxResponse {
+  messages: InboxMessage[];
+}
+
+/** Fence each unread message; return the combined block and the ids rendered. */
+function renderInbox(messages: InboxMessage[]): { text: string; ids: string[] } {
+  if (messages.length === 0) return { text: "", ids: [] };
+  const blocks = messages.map((m) =>
+    fenceMessage(
+      { from: m.fromAgent, role: m.toRole ?? "", thread: m.threadId, type: m.type },
+      m.body,
+    ),
+  );
+  return { text: blocks.join("\n\n"), ids: messages.map((m) => m.id) };
+}
+
+/** Fetch unread messages, fence them, and mark them read. Returns the fenced block. */
+async function deliverInbox(hub: HubClient): Promise<string> {
+  const res = (await hub.inbox()) as InboxResponse;
+  const { text, ids } = renderInbox(res.messages ?? []);
+  // Acknowledge only after a successful fetch and render.
+  for (const id of ids) {
+    try {
+      await hub.read(id);
+    } catch {
+      // A failed ack is safe: the message simply redelivers next turn.
+    }
+  }
+  return text;
+}
+
+/**
+ * Session start: inject the Cohort brief (if Cohort is configured) followed by any
+ * pending inbox messages, all fenced as data.
+ */
+export async function handleSessionStart(
+  hub: HubClient,
+  cohort?: CohortClient,
+): Promise<{ additionalContext: string }> {
+  const parts: string[] = [];
+  if (cohort) parts.push(await buildCohortBrief(cohort));
+  const inbox = await deliverInbox(hub);
+  if (inbox) parts.push(inbox);
+  return { additionalContext: parts.join("\n\n") };
+}
+
+/** Next-turn delivery: inject pending inbox messages, fenced as data. */
+export async function handleUserPromptSubmit(hub: HubClient): Promise<{ additionalContext: string }> {
+  return { additionalContext: await deliverInbox(hub) };
+}
+
+export interface StopDecision {
+  block: boolean;
+  reason?: string;
+}
+
+/**
+ * Stop check: if unread replies are waiting, block once to surface them. The caller
+ * passes `alreadyBlocked` (from `stop_hook_active`) so the session can always stop after
+ * one block.
+ */
+export async function handleStop(hub: HubClient, alreadyBlocked: boolean): Promise<StopDecision> {
+  if (alreadyBlocked) return { block: false };
+  const res = (await hub.inbox()) as InboxResponse;
+  const n = (res.messages ?? []).length;
+  if (n === 0) return { block: false };
+  return {
+    block: true,
+    reason: `You have ${String(n)} unread Countersign ${n === 1 ? "reply" : "replies"}. Call cs_inbox to read ${n === 1 ? "it" : "them"} before stopping.`,
+  };
+}
