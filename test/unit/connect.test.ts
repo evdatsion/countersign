@@ -70,10 +70,13 @@ test("connect writes settings, mcp.json and git exclude, keeping the token out o
     const parsedSettings = JSON.parse(settings) as {
       enabledMcpjsonServers?: string[];
       enableAllProjectMcpServers?: boolean;
+      env?: Record<string, string>;
     };
     // Enable only our server by name; never the broad allow-all flag (spike S1).
     assert.deepEqual(parsedSettings.enabledMcpjsonServers, ["countersign"]);
     assert.equal(parsedSettings.enableAllProjectMcpServers, undefined);
+    // The MCP tool timeout is raised via local settings env (spike S4) for blocking cs_ask.
+    assert.equal(parsedSettings.env?.["MCP_TOOL_TIMEOUT"], "660000");
     const mcpText = readFileSync(join(dir, ".mcp.json"), "utf8");
     assert.ok(!mcpText.includes("cs_tok"));
     const mcp = JSON.parse(mcpText) as { mcpServers: { countersign: { command: string } } };

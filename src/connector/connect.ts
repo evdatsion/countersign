@@ -24,6 +24,9 @@ export interface ConnectOptions {
 /** The MCP server's name in `.mcp.json`; also the sole entry in `enabledMcpjsonServers`. */
 const MCP_SERVER_NAME = "countersign";
 
+/** MCP tool timeout written into the project env; cs_ask waits strictly inside it. */
+const MCP_TOOL_TIMEOUT_MS = 660_000;
+
 const EXCLUDE_BEGIN = "# >>> countersign (local connector config, never commit)";
 const EXCLUDE_END = "# <<< countersign";
 const EXCLUDE_PATHS = [".claude/settings.local.json", ".mcp.json", `${CONNECTOR_DIR}/`];
@@ -69,6 +72,9 @@ export function connect(opts: ConnectOptions): void {
   // `enableAllProjectMcpServers` does not. We never touch the user-level `~/.claude.json`.
   writeJson(join(projectDir, ".claude", "settings.local.json"), {
     enabledMcpjsonServers: [MCP_SERVER_NAME],
+    // Raise the MCP tool timeout so a blocking cs_ask can wait for a reply (spike S4:
+    // the ~60 s default would abort it). cs_ask clamps its wait to end before this.
+    env: { MCP_TOOL_TIMEOUT: String(MCP_TOOL_TIMEOUT_MS) },
     hooks: {
       SessionStart: [{ hooks: [hookCmd] }],
       UserPromptSubmit: [{ hooks: [hookCmd] }],

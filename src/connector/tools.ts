@@ -1,6 +1,12 @@
 import type { HubClient } from "./hubClient.ts";
 import type { CohortClient } from "./cohort/client.ts";
 import { fenceTeamMemory } from "../shared/fence.ts";
+import { clampWaitMs, waitForAnswer, DEFAULT_TOOL_TIMEOUT_MS } from "./ask.ts";
+
+export interface ToolOptions {
+  /** The MCP tool timeout (ms) a blocking cs_ask must finish inside. */
+  toolTimeoutMs?: number;
+}
 
 /** One MCP tool: its name, description, JSON input schema, and handler. */
 export interface McpTool {
@@ -27,25 +33,39 @@ function strArray(v: unknown): string[] {
  * (book section 3.5). Tools tied to later phases (blocker, done report, broadcast) arrive
  * with those phases.
  */
-export function buildTools(client: HubClient, cohort?: CohortClient): McpTool[] {
+export function buildTools(client: HubClient, cohort?: CohortClient, opts: ToolOptions = {}): McpTool[] {
   const memoryUnavailable = (): string =>
     fenceTeamMemory("cohort", new Date().toISOString(), "(team memory unavailable)");
+  const toolTimeoutMs = opts.toolTimeoutMs ?? DEFAULT_TOOL_TIMEOUT_MS;
 
   return [
     {
       name: "cs_ask",
-      description: "Ask a role (for example 'lead') a question. Returns the thread id.",
+      description:
+        "Ask a role (for example 'lead') a question. Optionally wait up to wait_minutes for a reply.",
       inputSchema: {
         type: "object",
         properties: {
           to: { type: "string" },
           question: { type: "string" },
           cohort_refs: { type: "array", items: { type: "string" } },
+          wait_minutes: { type: "number" },
         },
         required: ["to", "question"],
       },
-      handler: (a) =>
-        client.ask({ toRole: str(a["to"]), body: str(a["question"]), cohortRefs: a["cohort_refs"] }),
+      handler: async (a) => {
+        const asked = (await client.ask({
+          toRole: str(a["to"]),
+          body: str(a["question"]),
+          cohortRefs: a["cohort_refs"],
+        })) as { threadId: string };
+        const waitMs = clampWaitMs(Number(a["wait_minutes"] ?? 0), toolTimeoutMs);
+        if (waitMs <= 0) return { ...asked, status: "sent" };
+        const answer = await waitForAnswer(client, asked.threadId, waitMs);
+        return answer === null
+          ? { threadId: asked.threadId, status: "waiting" }
+          : { threadId: asked.threadId, answer, status: "answered" };
+      },
     },
     {
       name: "cs_reply",
