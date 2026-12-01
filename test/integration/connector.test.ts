@@ -64,7 +64,14 @@ test("cs_* tools expose the expected names and map to hub actions", async () => 
   try {
     const engTools = buildTools(new HubClient({ baseUrl: base, token: eng.token }));
     const leadTools = buildTools(new HubClient({ baseUrl: base, token: lead.token }));
-    assert.deepEqual(engTools.map((t) => t.name), ["cs_ask", "cs_reply", "cs_inbox"]);
+    assert.deepEqual(engTools.map((t) => t.name), [
+      "cs_ask",
+      "cs_reply",
+      "cs_inbox",
+      "cs_context",
+      "cs_why",
+      "cs_lesson",
+    ]);
     const ask = engTools.find((t) => t.name === "cs_ask")!;
     const asked = (await ask.handler({ to: "lead", question: "hola" })) as AskResult;
     assert.ok(asked.threadId);
@@ -124,7 +131,7 @@ test("MCP server: handshake, tools/list, and tools/call cs_inbox", async () => {
 
     const list = await d.rpc("tools/list", {});
     const names = (list.result as { tools: { name: string }[] }).tools.map((t) => t.name);
-    assert.deepEqual(names, ["cs_ask", "cs_reply", "cs_inbox"]);
+    assert.deepEqual(names, ["cs_ask", "cs_reply", "cs_inbox", "cs_context", "cs_why", "cs_lesson"]);
 
     const call = await d.rpc("tools/call", { name: "cs_inbox", arguments: {} });
     const content = (call.result as { content: { text: string }[] }).content;

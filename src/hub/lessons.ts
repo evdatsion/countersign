@@ -3,20 +3,16 @@ import type { AuthContext } from "./auth.ts";
 import {
   createLesson,
   listLessons,
-  approveLesson,
-  editLesson,
-  dismissLesson,
-  retryLesson,
   claimLesson,
   recordOutcome,
   getLesson,
   countRecentSuggestions,
   type Lesson,
-  type LessonSourceKind,
   type LessonStatus,
   type Claim,
   type OutcomeResult,
 } from "./db/repo/lessons.ts";
+import { appendAudit } from "./audit.ts";
 import { CountersignError } from "../shared/errors.ts";
 
 /** Book section 5.3: lesson suggestions per agent per day. */
@@ -24,14 +20,22 @@ export const SUGGESTION_CAP_PER_DAY = 10;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /**
- * Lesson governance lives at the hub (book sections 3.5, 5.1, 6.4). The lead-member
- * actions (approve, edit, dismiss, retry) and the section 6.4 endpoints (list approved,
- * claim, outcome) all require a lead-role agent token. Member-session auth arrives with
- * the dashboard (Phase 6); until then a lead-role token stands in for the lead member.
+ * Lesson governance (book sections 3.5, 5.1, 6.4).
+ *
+ * Approval is human-only: approve, edit, dismiss and retry refuse EVERY agent token,
+ * the lead's included, and are performed only through the local admin CLI run by the
+ * owner on the hub machine (see `src/hub/admin.ts`). Until the Phase 6 member login
+ * exists there is no token path to approval at all.
+ *
+ * Only claim and outcome stay agent-callable, with the lead-role agent token; listing
+ * approved lessons (for the lead connector to claim) is lead-callable too. Any agent may
+ * suggest a lesson within its role policy.
  */
+
+/** The lead-role agent token gates the section 6.4 lead-connector endpoints. */
 function requireLead(ctx: AuthContext): void {
   if (ctx.role !== "lead") {
-    throw new CountersignError("COUNTERSIGN_E_SCOPE", "only the lead may manage lessons");
+    throw new CountersignError("COUNTERSIGN_E_SCOPE", "a lead agent token is required");
   }
 }
 
@@ -44,28 +48,32 @@ function inProject(db: Db, ctx: AuthContext, id: string): Lesson {
   return lesson;
 }
 
-export interface CreateLessonInput {
-  sourceKind: LessonSourceKind;
-  text: string;
-  threadId?: string | null;
-  sourceId?: string | null;
-  cohortRefs?: unknown;
-}
+/** The human-only management actions, refused for any agent token. */
+export type ManagementAction = "approve" | "edit" | "dismiss" | "retry";
 
-/** Create a lesson from any source kind (lead only). Pins it to the caller's project. */
-export function createLessonAs(db: Db, ctx: AuthContext, input: CreateLessonInput): Lesson {
-  requireLead(ctx);
-  return createLesson(
-    db,
-    {
-      projectId: ctx.projectId,
-      threadId: input.threadId ?? null,
-      sourceKind: input.sourceKind,
-      sourceId: input.sourceId ?? null,
-      text: input.text,
-      cohortRefs: input.cohortRefs,
-    },
-    ctx.agentId,
+/**
+ * Refuse a management action attempted with an agent token: audit the attempt, then
+ * throw 403. Approval, editing, dismissal and retry happen only through the admin CLI.
+ */
+export function denyManagementAction(
+  db: Db,
+  ctx: AuthContext,
+  id: string,
+  action: ManagementAction,
+): never {
+  const row = db.prepare("SELECT project_id FROM lessons WHERE id = ?").get(id) as
+    | { project_id: string }
+    | undefined;
+  appendAudit(db, {
+    projectId: row?.project_id ?? ctx.projectId,
+    actor: ctx.agentId,
+    action: `lesson.${action}.denied`,
+    target: id,
+    detail: { reason: "approval is human-only" },
+  });
+  throw new CountersignError(
+    "COUNTERSIGN_E_FORBIDDEN",
+    `lesson ${action} is human-only; run the admin CLI on the hub machine`,
   );
 }
 
@@ -78,7 +86,7 @@ export interface SuggestLessonInput {
 /**
  * The `cs_lesson` path: any agent may suggest a lesson within its role policy, capped at
  * {@link SUGGESTION_CAP_PER_DAY} per agent per rolling 24 hours. Observers, who may not
- * message anyone, may not suggest.
+ * message anyone, may not suggest. A suggestion is created pending; a human approves it.
  */
 export function suggestLesson(db: Db, ctx: AuthContext, input: SuggestLessonInput): Lesson {
   if (ctx.role === "observer") {
@@ -105,42 +113,20 @@ export function suggestLesson(db: Db, ctx: AuthContext, input: SuggestLessonInpu
   );
 }
 
-/** List the caller project's lessons, optionally by status (lead only). */
+/** List the caller project's lessons, optionally by status (lead agent token). */
 export function listLessonsAs(db: Db, ctx: AuthContext, status?: LessonStatus): Lesson[] {
   requireLead(ctx);
   return listLessons(db, ctx.projectId, status);
 }
 
-export function approveLessonAs(db: Db, ctx: AuthContext, id: string): Lesson {
-  requireLead(ctx);
-  inProject(db, ctx, id);
-  return approveLesson(db, id, ctx.agentId);
-}
-
-export function editLessonAs(db: Db, ctx: AuthContext, id: string, text: string): Lesson {
-  requireLead(ctx);
-  inProject(db, ctx, id);
-  return editLesson(db, id, text, ctx.agentId);
-}
-
-export function dismissLessonAs(db: Db, ctx: AuthContext, id: string): Lesson {
-  requireLead(ctx);
-  inProject(db, ctx, id);
-  return dismissLesson(db, id, ctx.agentId);
-}
-
-export function retryLessonAs(db: Db, ctx: AuthContext, id: string): Lesson {
-  requireLead(ctx);
-  inProject(db, ctx, id);
-  return retryLesson(db, id, ctx.agentId);
-}
-
+/** Claim an approved lesson for proposal (lead agent token). */
 export function claimLessonAs(db: Db, ctx: AuthContext, id: string): Claim {
   requireLead(ctx);
   inProject(db, ctx, id);
   return claimLesson(db, id, ctx.agentId);
 }
 
+/** Record a claimed lesson's proposal outcome (lead agent token). */
 export function recordOutcomeAs(
   db: Db,
   ctx: AuthContext,

@@ -11,21 +11,13 @@ import { SseHub } from "../sse.ts";
 import { requireFields, oneOf } from "../../shared/schema.ts";
 import { CountersignError, isCountersignError } from "../../shared/errors.ts";
 import {
-  createLessonAs,
   suggestLesson,
   listLessonsAs,
-  approveLessonAs,
-  editLessonAs,
-  dismissLessonAs,
-  retryLessonAs,
   claimLessonAs,
   recordOutcomeAs,
+  denyManagementAction,
 } from "../lessons.ts";
-import {
-  LESSON_SOURCE_KINDS,
-  type LessonSourceKind,
-  type LessonStatus,
-} from "../db/repo/lessons.ts";
+import { type LessonStatus } from "../db/repo/lessons.ts";
 import { reportCohortStatus } from "../cohort.ts";
 
 const LESSON_STATUSES: readonly LessonStatus[] = [
@@ -45,6 +37,7 @@ function statusFor(code: string): number {
     case "COUNTERSIGN_E_REVOKED":
       return 401;
     case "COUNTERSIGN_E_SCOPE":
+    case "COUNTERSIGN_E_FORBIDDEN":
       return 403;
     case "COUNTERSIGN_E_NOTFOUND":
       return 404;
@@ -198,19 +191,6 @@ async function handle(db: Db, sse: SseHub, req: IncomingMessage, res: ServerResp
     return;
   }
 
-  if (method === "POST" && path === "/api/lessons") {
-    const body = requireFields(await readJson(req), ["sourceKind", "text"], "lesson");
-    const lesson = createLessonAs(db, ctx, {
-      sourceKind: oneOf<LessonSourceKind>(body["sourceKind"], LESSON_SOURCE_KINDS, "sourceKind"),
-      text: str(body["text"]),
-      threadId: body["threadId"] === undefined ? undefined : str(body["threadId"]),
-      sourceId: body["sourceId"] === undefined ? undefined : str(body["sourceId"]),
-      cohortRefs: body["cohortRefs"],
-    });
-    sendJson(res, 200, lesson);
-    return;
-  }
-
   if (method === "GET" && path === "/api/lessons") {
     const statusParam = url.searchParams.get("status");
     const status =
@@ -224,39 +204,24 @@ async function handle(db: Db, sse: SseHub, req: IncomingMessage, res: ServerResp
   if (method === "POST" && lessonAction) {
     const id = lessonAction[1]!;
     const action = lessonAction[2]!;
-    switch (action) {
-      case "approve":
-        sendJson(res, 200, approveLessonAs(db, ctx, id));
-        return;
-      case "dismiss":
-        sendJson(res, 200, dismissLessonAs(db, ctx, id));
-        return;
-      case "retry":
-        sendJson(res, 200, retryLessonAs(db, ctx, id));
-        return;
-      case "edit": {
-        const body = requireFields(await readJson(req), ["text"], "edit");
-        sendJson(res, 200, editLessonAs(db, ctx, id, str(body["text"])));
-        return;
-      }
-      case "claim":
-        sendJson(res, 200, claimLessonAs(db, ctx, id));
-        return;
-      case "outcome": {
-        const body = requireFields(await readJson(req), ["claimToken", "result"], "outcome");
-        const result = oneOf<"proposed" | "failed">(
-          body["result"],
-          ["proposed", "failed"],
-          "result",
-        );
-        const detail = body["detail"] === undefined ? null : str(body["detail"]);
-        sendJson(res, 200, recordOutcomeAs(db, ctx, id, str(body["claimToken"]), result, detail));
-        return;
-      }
-      default:
-        sendJson(res, 404, { error: "not found" });
-        return;
+    // Approval is human-only (book section 3.5): these refuse every agent token and are
+    // performed through the admin CLI on the hub machine. The call audits, then 403s.
+    if (action === "approve" || action === "edit" || action === "dismiss" || action === "retry") {
+      denyManagementAction(db, ctx, id, action);
     }
+    if (action === "claim") {
+      sendJson(res, 200, claimLessonAs(db, ctx, id));
+      return;
+    }
+    if (action === "outcome") {
+      const body = requireFields(await readJson(req), ["claimToken", "result"], "outcome");
+      const result = oneOf<"proposed" | "failed">(body["result"], ["proposed", "failed"], "result");
+      const detail = body["detail"] === undefined ? null : str(body["detail"]);
+      sendJson(res, 200, recordOutcomeAs(db, ctx, id, str(body["claimToken"]), result, detail));
+      return;
+    }
+    sendJson(res, 404, { error: "not found" });
+    return;
   }
 
   sendJson(res, 404, { error: "not found" });

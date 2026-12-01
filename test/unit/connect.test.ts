@@ -67,6 +67,13 @@ test("connect writes settings, mcp.json and git exclude, keeping the token out o
     assert.ok(settings.includes("UserPromptSubmit"));
     assert.ok(settings.includes("SessionStart"));
     assert.ok(!settings.includes("cs_tok"));
+    const parsedSettings = JSON.parse(settings) as {
+      enabledMcpjsonServers?: string[];
+      enableAllProjectMcpServers?: boolean;
+    };
+    // Enable only our server by name; never the broad allow-all flag (spike S1).
+    assert.deepEqual(parsedSettings.enabledMcpjsonServers, ["countersign"]);
+    assert.equal(parsedSettings.enableAllProjectMcpServers, undefined);
     const mcpText = readFileSync(join(dir, ".mcp.json"), "utf8");
     assert.ok(!mcpText.includes("cs_tok"));
     const mcp = JSON.parse(mcpText) as { mcpServers: { countersign: { command: string } } };
