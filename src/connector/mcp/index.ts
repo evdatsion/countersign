@@ -29,7 +29,12 @@ export function startFromEnv(
   cwd: string = process.cwd(),
   env: NodeJS.ProcessEnv = process.env,
 ): void {
-  runMcpServer(buildTools(new HubClient(resolveConfig(cwd, env)), cohortFromEnv(env)), input, output);
+  const toolTimeoutMs = Number(env["MCP_TOOL_TIMEOUT"]) || undefined;
+  runMcpServer(
+    buildTools(new HubClient(resolveConfig(cwd, env)), cohortFromEnv(env), { toolTimeoutMs }),
+    input,
+    output,
+  );
 }
 
 // Run only when executed directly, not when imported by tests.

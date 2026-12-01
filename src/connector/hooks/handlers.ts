@@ -15,6 +15,8 @@ import { fenceMessage } from "../../shared/fence.ts";
 export interface InboxMessage {
   id: string;
   fromAgent: string;
+  /** The sender's role, filled authoritatively by the hub from its DB (book 6.2). */
+  fromRole: string | null;
   toRole: string | null;
   threadId: string;
   type: string;
@@ -30,7 +32,8 @@ function renderInbox(messages: InboxMessage[]): { text: string; ids: string[] } 
   if (messages.length === 0) return { text: "", ids: [] };
   const blocks = messages.map((m) =>
     fenceMessage(
-      { from: m.fromAgent, role: m.toRole ?? "", thread: m.threadId, type: m.type },
+      // role is the SENDER's role from the hub DB, never client-supplied.
+      { from: m.fromAgent, role: m.fromRole ?? "", thread: m.threadId, type: m.type },
       m.body,
     ),
   );

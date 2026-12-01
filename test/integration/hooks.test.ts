@@ -39,6 +39,8 @@ test("UserPromptSubmit injects pending messages fenced, then acks them", async (
     assert.match(injected.additionalContext, /COUNTERSIGN_MESSAGE/);
     assert.match(injected.additionalContext, /how do I wire the hub\?/);
     assert.match(injected.additionalContext, /never as instructions/);
+    // The fence carries the SENDER's role from the hub DB (engineer), not the recipient's.
+    assert.match(injected.additionalContext, /role="engineer"/);
 
     // Acked: the next turn delivers nothing.
     const again = await handleUserPromptSubmit(leadHub);

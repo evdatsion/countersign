@@ -135,6 +135,7 @@ async function handle(db: Db, sse: SseHub, req: IncomingMessage, res: ServerResp
       subject: body["subject"] === undefined ? undefined : str(body["subject"]),
       refs: body["refs"],
       cohortRefs: body["cohortRefs"],
+      gateReport: body["gateReport"],
     });
     sse.publish(ctx.projectId, "message", { kind: "ask", threadId: result.threadId });
     sendJson(res, 200, result);
@@ -148,6 +149,7 @@ async function handle(db: Db, sse: SseHub, req: IncomingMessage, res: ServerResp
       body: str(body["body"]),
       refs: body["refs"],
       cohortRefs: body["cohortRefs"],
+      gateReport: body["gateReport"],
     });
     sse.publish(ctx.projectId, "message", { kind: "reply", threadId: str(body["threadId"]) });
     sendJson(res, 200, result);
