@@ -21,6 +21,9 @@ export interface ConnectOptions {
   hookEntry: string;
 }
 
+/** The MCP server's name in `.mcp.json`; also the sole entry in `enabledMcpjsonServers`. */
+const MCP_SERVER_NAME = "countersign";
+
 const EXCLUDE_BEGIN = "# >>> countersign (local connector config, never commit)";
 const EXCLUDE_END = "# <<< countersign";
 const EXCLUDE_PATHS = [".claude/settings.local.json", ".mcp.json", `${CONNECTOR_DIR}/`];
@@ -61,15 +64,18 @@ export function connect(opts: ConnectOptions): void {
 
   mkdirSync(join(projectDir, ".claude"), { recursive: true });
   const hookCmd = { type: "command", command: `${opts.nodePath} ${opts.hookEntry}` };
+  // Enable only our own project-scope MCP server by name (spike S1): a project `.mcp.json`
+  // plus an explicit `enabledMcpjsonServers` allowlist loads headlessly, where the broad
+  // `enableAllProjectMcpServers` does not. We never touch the user-level `~/.claude.json`.
   writeJson(join(projectDir, ".claude", "settings.local.json"), {
-    enableAllProjectMcpServers: true,
+    enabledMcpjsonServers: [MCP_SERVER_NAME],
     hooks: {
       SessionStart: [{ hooks: [hookCmd] }],
       UserPromptSubmit: [{ hooks: [hookCmd] }],
     },
   });
   writeJson(join(projectDir, ".mcp.json"), {
-    mcpServers: { countersign: { command: opts.nodePath, args: [opts.mcpEntry] } },
+    mcpServers: { [MCP_SERVER_NAME]: { command: opts.nodePath, args: [opts.mcpEntry] } },
   });
 
   updateGitExclude(projectDir);
