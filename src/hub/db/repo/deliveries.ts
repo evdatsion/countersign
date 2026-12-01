@@ -31,6 +31,7 @@ interface MessageRow {
   id: string;
   thread_id: string;
   from_agent: string;
+  from_role: string | null;
   to_role: string | null;
   to_agent: string | null;
   type: string;
@@ -41,11 +42,17 @@ interface MessageRow {
   created_at: string;
 }
 
-/** Unread (queued or delivered) messages for an agent, oldest first. */
+/**
+ * Unread (queued or delivered) messages for an agent, oldest first. The sender's current
+ * role is joined from the agents table so delivery can fence the message with an
+ * authoritative role (book 6.2); it is never taken from client input.
+ */
 export function inboxFor(db: Db, agentId: string): Message[] {
   const rows = db
     .prepare(
-      "SELECT m.* FROM messages m JOIN deliveries d ON d.message_id = m.id " +
+      "SELECT m.*, a.role AS from_role FROM messages m " +
+        "JOIN deliveries d ON d.message_id = m.id " +
+        "LEFT JOIN agents a ON a.id = m.from_agent " +
         "WHERE d.agent_id = ? AND d.state IN ('queued','delivered') ORDER BY m.rowid ASC",
     )
     .all(agentId) as MessageRow[];
@@ -53,6 +60,7 @@ export function inboxFor(db: Db, agentId: string): Message[] {
     id: r.id,
     threadId: r.thread_id,
     fromAgent: r.from_agent,
+    fromRole: r.from_role,
     toRole: r.to_role,
     toAgent: r.to_agent,
     type: r.type,

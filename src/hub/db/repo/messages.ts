@@ -6,6 +6,8 @@ export interface Message {
   id: string;
   threadId: string;
   fromAgent: string;
+  /** The sender's current role, joined from the agents table on delivery (inbox only). */
+  fromRole?: string | null;
   toRole: string | null;
   toAgent: string | null;
   type: string;
