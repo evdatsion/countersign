@@ -22,7 +22,7 @@
     <rect x="30" y="86" width="300" height="208" rx="16" fill="#101c3a" stroke="url(#racc)" stroke-width="2"/>
     <text x="52" y="120" font-size="18" font-weight="800" fill="#eef1fb">First release</text>
     <rect x="212" y="104" width="96" height="24" rx="12" fill="#12305a" stroke="#2c3657"/>
-    <text x="260" y="121" text-anchor="middle" font-size="12" font-weight="600" fill="#9ad8ff">building now</text>
+    <text x="260" y="121" text-anchor="middle" font-size="12" font-weight="600" fill="#9ad8ff">built</text>
     <g font-size="13.5" fill="#cfe0ff">
       <text x="68" y="154">Projects, roles, tokens</text>
       <text x="68" y="180">Role based messaging</text>

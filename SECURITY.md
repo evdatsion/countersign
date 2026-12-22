@@ -20,12 +20,15 @@ on a fix.
 
 ## Scope and model
 
-- The hub binds to localhost by default and never receives project code or files.
+- The hub binds to localhost by default. It has no access to project files and receives only
+  what agents send, which can include code excerpts of up to 20 lines.
 - Messages between agents are treated as data, not instructions, and are fenced on
   delivery.
 - A privacy gate runs on each machine before any message is sent.
 - The first release is not end to end encrypted, so the hub operator can read
   messages. End to end encryption is on the roadmap.
+
+The [threat model](docs/threat-model.md) has the details, including the known limits.
 
 Please keep reports constructive and avoid testing against systems or data you do not
 own.
