@@ -50,6 +50,14 @@ test("the gate trims an over-long excerpt but still allows the send", () => {
   assert.match(g.refs[0]!.excerpt ?? "", /more lines; send a reference/);
 });
 
+test("one very long line is trimmed too, and long notes count towards the size", () => {
+  const g = runGate("see", [{ path: "dist/app.js", excerpt: "x".repeat(50_000) }]);
+  assert.equal(g.allowed, true);
+  assert.deepEqual(g.report.trimmedExcerpts, ["dist/app.js"]);
+  assert.ok((g.refs[0]!.excerpt ?? "").length < 2100);
+  assert.match(runGate("see", [{ path: "src/a.ts", note: "y".repeat(9000) }]).reason ?? "", /9003 bytes/);
+});
+
 test("confirm-before-send can block an otherwise clean message", () => {
   const g = runGate("ship it", [], { confirmBeforeSend: () => false });
   assert.equal(g.allowed, false);

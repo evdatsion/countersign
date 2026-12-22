@@ -30,6 +30,8 @@ export interface GateConfig {
 }
 
 export const DEFAULT_EXCERPT_LINE_LIMIT = 20;
+/** Also cuts code with very long lines, such as a minified file. */
+export const EXCERPT_CHAR_LIMIT = 2000;
 export const DEFAULT_MAX_BYTES = 8 * 1024;
 
 /** A record of what the gate checked and removed. It never contains a secret. */
@@ -53,11 +55,13 @@ export interface GateOutcome {
   report: GateReport;
 }
 
-/** Trim an excerpt to at most `limit` lines, noting whether it was trimmed. */
+/** Trim an excerpt to at most `limit` lines and {@link EXCERPT_CHAR_LIMIT} characters, noting whether it was trimmed. */
 function trimExcerpt(excerpt: string, limit: number): { text: string; trimmed: boolean } {
   const lines = excerpt.split("\n");
-  if (lines.length <= limit) return { text: excerpt, trimmed: false };
-  return { text: `${lines.slice(0, limit).join("\n")}\n… (${String(lines.length - limit)} more lines; send a reference)`, trimmed: true };
+  const kept = lines.slice(0, limit).join("\n");
+  if (lines.length <= limit && kept.length <= EXCERPT_CHAR_LIMIT) return { text: excerpt, trimmed: false };
+  const more = lines.length > limit ? `${String(lines.length - limit)} more lines` : "cut";
+  return { text: `${kept.slice(0, EXCERPT_CHAR_LIMIT)}\n… (${more}; send a reference)`, trimmed: true };
 }
 
 /**
@@ -85,7 +89,8 @@ export function runGate(
 
   const blockedPaths = refs.filter((r) => matchesNeverShare(r.path, globs)).map((r) => r.path);
 
-  const checkedBytes = Buffer.byteLength(text, "utf8");
+  // Notes count too, or they would be a way around the cap.
+  const checkedBytes = Buffer.byteLength([text, ...refs.map((r) => r.note ?? "")].join(""), "utf8");
   const oversized = checkedBytes > maxBytes;
 
   const trimmedExcerpts: string[] = [];
