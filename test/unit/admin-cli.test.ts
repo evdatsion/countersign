@@ -117,3 +117,32 @@ test("admin CLI lists, resolves and dismisses escalations and sets caps", () => 
     cleanup();
   }
 });
+
+test("admin CLI bootstraps a project, its first lead and a fresh invite", () => {
+  const { path, cleanup } = tempDbWithProject();
+  try {
+    const created = runAdminCli([path, "create-project", "New", "project"]);
+    assert.equal(created.code, 0);
+    const projectId = created.output.split(" ").at(-1)!;
+    const db = openDb(path);
+    const roles = db.prepare("SELECT name FROM roles WHERE project_id = ? ORDER BY name").all(projectId) as { name: string }[];
+    assert.deepEqual(roles.map((r) => r.name), ["engineer", "lead", "observer", "reviewer"]);
+    db.close();
+
+    const added = runAdminCli([path, "add-member", projectId, "lead", "Ada", "Lovelace"]);
+    assert.equal(added.code, 0);
+    assert.match(added.output, /<hub address>\/#\/invite\/inv_[\w-]+/);
+    const memberId = added.output.split("\n")[0]!.split(" ").at(-1)!;
+    const token = /invite\/(inv_[\w-]+)/.exec(added.output)![1]!;
+
+    const again = runAdminCli([path, "invite", memberId]);
+    assert.equal(again.code, 0);
+    assert.ok(!again.output.includes(token), "a new invite has a new token");
+
+    assert.equal(runAdminCli([path, "add-member", projectId, "boss", "X"]).code, 1);
+    assert.equal(runAdminCli([path, "add-member", "prj-none", "lead", "X"]).code, 1);
+    assert.equal(runAdminCli([path, "create-project"]).code, 2);
+  } finally {
+    cleanup();
+  }
+});

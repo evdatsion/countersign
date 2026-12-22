@@ -35,6 +35,15 @@ export type LessonStatus =
   | "failed"
   | "dismissed";
 
+export const LESSON_STATUSES: readonly LessonStatus[] = [
+  "pending",
+  "approved",
+  "claimed",
+  "proposed",
+  "failed",
+  "dismissed",
+];
+
 /**
  * The only permitted status moves. Everything else is rejected with
  * `COUNTERSIGN_E_STATE`. `failed -> approved` is reachable only through

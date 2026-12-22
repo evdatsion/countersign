@@ -9,7 +9,8 @@ import { authenticate, type AuthContext } from "../auth.ts";
 import { ask, blocker, broadcast, reply, inbox, markMessageRead } from "../messaging.ts";
 import { SseHub } from "../sse.ts";
 import { requireFields, oneOf } from "../../shared/schema.ts";
-import { CountersignError, isCountersignError } from "../../shared/errors.ts";
+import { sendJson, sendError, readJson, str, bearer } from "./util.ts";
+import { handleDashboard } from "../dashboard/http.ts";
 import {
   suggestLesson,
   listLessonsAs,
@@ -17,101 +18,10 @@ import {
   recordOutcomeAs,
   denyManagementAction,
 } from "../lessons.ts";
-import { type LessonStatus } from "../db/repo/lessons.ts";
+import { LESSON_STATUSES, type LessonStatus } from "../db/repo/lessons.ts";
 import { reportCohortStatus } from "../cohort.ts";
 import { denySettle, escalateAs, listEscalationsAs, type Escalated } from "../escalation.ts";
 import { ESCALATION_STATES, type EscalationState } from "../db/repo/escalations.ts";
-
-const LESSON_STATUSES: readonly LessonStatus[] = [
-  "pending",
-  "approved",
-  "claimed",
-  "proposed",
-  "failed",
-  "dismissed",
-];
-
-const MAX_BODY = 64 * 1024;
-
-function statusFor(code: string): number {
-  switch (code) {
-    case "COUNTERSIGN_E_AUTH":
-    case "COUNTERSIGN_E_REVOKED":
-      return 401;
-    case "COUNTERSIGN_E_SCOPE":
-    case "COUNTERSIGN_E_FORBIDDEN":
-    case "COUNTERSIGN_E_POLICY":
-      return 403;
-    case "COUNTERSIGN_E_NOTFOUND":
-      return 404;
-    case "COUNTERSIGN_E_JSON":
-    case "COUNTERSIGN_E_TOO_LARGE":
-    case "COUNTERSIGN_E_SCHEMA":
-      return 400;
-    case "COUNTERSIGN_E_STATE":
-    case "COUNTERSIGN_E_CLAIM":
-      return 409;
-    case "COUNTERSIGN_E_CAP":
-      return 429;
-    default:
-      return 500;
-  }
-}
-
-function sendJson(res: ServerResponse, status: number, body: unknown): void {
-  const text = JSON.stringify(body);
-  res.writeHead(status, { "content-type": "application/json" });
-  res.end(text);
-}
-
-function sendError(res: ServerResponse, err: unknown): void {
-  if (isCountersignError(err)) {
-    sendJson(res, statusFor(err.code), { error: err.message, code: err.code });
-  } else {
-    sendJson(res, 500, { error: "internal error" });
-  }
-}
-
-function bearer(req: IncomingMessage): string | null {
-  const h = req.headers["authorization"];
-  if (typeof h === "string" && h.startsWith("Bearer ")) return h.slice(7);
-  return null;
-}
-
-function readJson(req: IncomingMessage): Promise<Record<string, unknown>> {
-  return new Promise((resolve, reject) => {
-    let size = 0;
-    const chunks: Buffer[] = [];
-    req.on("data", (c: Buffer) => {
-      size += c.length;
-      if (size > MAX_BODY) {
-        reject(new CountersignError("COUNTERSIGN_E_TOO_LARGE", "request body too large"));
-        req.destroy();
-        return;
-      }
-      chunks.push(c);
-    });
-    req.on("end", () => {
-      const text = Buffer.concat(chunks).toString("utf8");
-      if (text.length === 0) return resolve({});
-      try {
-        const parsed: unknown = JSON.parse(text);
-        if (typeof parsed !== "object" || parsed === null) {
-          reject(new CountersignError("COUNTERSIGN_E_JSON", "body must be a json object"));
-        } else {
-          resolve(parsed as Record<string, unknown>);
-        }
-      } catch {
-        reject(new CountersignError("COUNTERSIGN_E_JSON", "invalid json"));
-      }
-    });
-    req.on("error", reject);
-  });
-}
-
-function str(v: unknown): string {
-  return typeof v === "string" ? v : String(v);
-}
 
 /** Tell open dashboards and notifiers. Events carry ids only, never message text. */
 function publishEscalation(sse: SseHub, projectId: string, { escalation, created }: Escalated): void {
@@ -130,6 +40,12 @@ async function handle(db: Db, sse: SseHub, req: IncomingMessage, res: ServerResp
 
   if (method === "GET" && path === "/health") {
     sendJson(res, 200, { ok: true });
+    return;
+  }
+
+  // The dashboard (people, cookie sessions) and the agent API (bearer tokens) never share routes.
+  if (!path.startsWith("/api/")) {
+    await handleDashboard(db, sse, req, res, url);
     return;
   }
 
@@ -267,7 +183,7 @@ async function handle(db: Db, sse: SseHub, req: IncomingMessage, res: ServerResp
     const id = lessonAction[1]!;
     const action = lessonAction[2]!;
     // Approval is human-only (book section 3.5): these refuse every agent token and are
-    // performed through the admin CLI on the hub machine. The call audits, then 403s.
+    // performed by a logged-in lead in the dashboard. The call audits, then 403s.
     if (action === "approve" || action === "edit" || action === "dismiss" || action === "retry") {
       denyManagementAction(db, ctx, id, action);
     }

@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import { EscalationWatcher, notificationText, toastCommand } from "../../src/connector/notify.ts";
 
 test("the notification states a count and nothing an agent wrote", () => {
-  assert.equal(notificationText(1), "1 thread needs you. Run the admin CLI to see it.");
-  assert.equal(notificationText(3), "3 threads need you. Run the admin CLI to see them.");
+  assert.equal(notificationText(1), "1 thread needs you. Open the dashboard to see it.");
+  assert.equal(notificationText(3), "3 threads need you. Open the dashboard to see them.");
 });
 
 test("each platform gets a fixed command with the text as a separate argument", () => {

@@ -25,6 +25,9 @@ jobs:
         run: |
           if [ -f package-lock.json ]; then npm ci; else npm install; fi
       - name: Check
+        env:
+          # Browser tests use the runner's preinstalled Chrome; nothing is downloaded.
+          CHROME_PATH: /usr/bin/google-chrome
         run: |
           if [ -f tsconfig.json ]; then
             npm run check

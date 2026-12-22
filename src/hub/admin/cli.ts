@@ -12,11 +12,16 @@ import {
   adminDismissEscalation,
   adminGetCaps,
   adminSetCap,
+  adminCreateProject,
+  adminAddMember,
+  adminInvite,
 } from "../admin.ts";
 import { isCountersignError } from "../../shared/errors.ts";
 import { LESSON_SOURCE_KINDS, type LessonSourceKind, type LessonStatus } from "../db/repo/lessons.ts";
 import { ESCALATION_STATES, type EscalationState } from "../db/repo/escalations.ts";
 import { oneOf } from "../../shared/schema.ts";
+import type { HumanRole } from "../roles.ts";
+import { HUMAN_ROLES } from "../dashboard/service.ts";
 
 /**
  * Countersign hub admin CLI. Lesson approval and escalation rulings are human-only
@@ -32,6 +37,12 @@ import { oneOf } from "../../shared/schema.ts";
  *   node src/hub/admin/cli.ts <db-path> resolve <escalation-id> <ruling...>
  *   node src/hub/admin/cli.ts <db-path> dismiss-escalation <escalation-id>
  *   node src/hub/admin/cli.ts <db-path> caps <project-id> [<name> <value>]
+ *   node src/hub/admin/cli.ts <db-path> create-project <name...>
+ *   node src/hub/admin/cli.ts <db-path> add-member <project-id> <lead|engineer|observer> <name...>
+ *   node src/hub/admin/cli.ts <db-path> invite <member-id>
+ *
+ * `add-member` and `invite` print a one-time invite link fragment; the person opens it on
+ * the hub's dashboard address to set a login and password.
  */
 const USAGE = `countersign admin
   <db-path> list <project-id> [status]
@@ -43,7 +54,14 @@ const USAGE = `countersign admin
   <db-path> escalations <project-id> [${ESCALATION_STATES.join("|")}]
   <db-path> resolve <escalation-id> <ruling...>
   <db-path> dismiss-escalation <escalation-id>
-  <db-path> caps <project-id> [<name> <value>]`;
+  <db-path> caps <project-id> [<name> <value>]
+  <db-path> create-project <name...>
+  <db-path> add-member <project-id> <lead|engineer|observer> <name...>
+  <db-path> invite <member-id>`;
+
+function inviteLine(token: string, expiresAt: string): string {
+  return `invite link (shown once, valid until ${expiresAt}):\n  <hub address>/#/invite/${token}`;
+}
 
 export interface CliResult {
   code: number;
@@ -127,6 +145,24 @@ export function runAdminCli(argv: readonly string[]): CliResult {
             ? adminGetCaps(db, projectId)
             : adminSetCap(db, projectId, name, Number(value));
         return { code: 0, output: Object.entries(caps).map(([k, v]) => `${k}\t${String(v)}`).join("\n") };
+      }
+      case "create-project": {
+        if (rest.length === 0) return { code: 2, output: USAGE };
+        const project = adminCreateProject(db, rest.join(" "));
+        return { code: 0, output: `created project ${project.id}` };
+      }
+      case "add-member": {
+        const [projectId, role, ...nameParts] = rest;
+        if (!projectId || !role || nameParts.length === 0) return { code: 2, output: USAGE };
+        const humanRole = oneOf<HumanRole>(role, HUMAN_ROLES, "role");
+        const { member, invite } = adminAddMember(db, projectId, humanRole, nameParts.join(" "));
+        return { code: 0, output: `added member ${member.id}\n${inviteLine(invite.token, invite.expiresAt)}` };
+      }
+      case "invite": {
+        const [memberId] = rest;
+        if (!memberId) return { code: 2, output: USAGE };
+        const invite = adminInvite(db, memberId);
+        return { code: 0, output: inviteLine(invite.token, invite.expiresAt) };
       }
       default:
         return { code: 2, output: `unknown command: ${command}\n${USAGE}` };

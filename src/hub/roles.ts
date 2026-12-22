@@ -11,7 +11,10 @@ export interface RolePolicy {
   canAnswer: AnswerScope;
 }
 
-/** Recorded as the actor or sender when the owner acts through the admin CLI. */
+/**
+ * The sender of a human's message in a thread, and the actor when the owner uses the admin
+ * CLI. Dashboard changes record the deciding member's id as the audit actor instead.
+ */
 export const ADMIN_OPERATOR = "admin";
 
 /** The role shown to agents on a human's messages; no agent role may use this name. */

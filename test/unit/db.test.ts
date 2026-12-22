@@ -5,7 +5,8 @@ import { join } from "node:path";
 import { rmSync } from "node:fs";
 import { openDb } from "../../src/hub/db/open.ts";
 
-// After migration 0002, `decision_drafts` is replaced by `lessons`; 0003 adds caps and indexes.
+// After migration 0002, `decision_drafts` is replaced by `lessons`; 0003 adds caps and indexes;
+// 0004 adds dashboard logins, invites and sessions.
 const TABLES = [
   "projects",
   "members",
@@ -18,6 +19,9 @@ const TABLES = [
   "done_reports",
   "lessons",
   "audit",
+  "users",
+  "invites",
+  "sessions",
 ];
 const DROPPED_TABLES = ["decision_drafts"];
 
@@ -26,7 +30,7 @@ test("openDb migrates an empty database and creates every table", () => {
   const version = db.prepare("SELECT max(version) AS v FROM schema_version").get() as {
     v: number;
   };
-  assert.equal(version.v, 3);
+  assert.equal(version.v, 4);
   const names = new Set(
     (
       db.prepare("SELECT name FROM sqlite_master WHERE type='table'").all() as {
@@ -46,7 +50,7 @@ test("migrations are idempotent across a reopen", () => {
     db1.close();
     const db2 = openDb(path);
     const rows = db2.prepare("SELECT count(*) AS c FROM schema_version").get() as { c: number };
-    assert.equal(rows.c, 3); // migrations 0001-0003 each recorded exactly once
+    assert.equal(rows.c, 4); // migrations 0001-0004 each recorded exactly once
     db2.close();
   } finally {
     for (const suffix of ["", "-wal", "-shm"]) rmSync(path + suffix, { force: true });
@@ -67,5 +71,22 @@ test("migration 0003 allows only one open escalation per thread", () => {
   insert.run("e3", "resolved"); // settled ones do not count
   const cols = db.prepare("PRAGMA table_info(projects)").all() as { name: string }[];
   assert.ok(cols.some((c) => c.name === "caps_json"));
+  db.close();
+});
+
+test("migration 0004 lets one login hold only one seat per project", () => {
+  const db = openDb(":memory:");
+  db.prepare("INSERT INTO projects (id, name, created_at) VALUES ('p1', 'P', 'now')").run();
+  db.prepare("INSERT INTO users (id, login, password_hash, created_at) VALUES ('u1', 'Ada', 'h', 'now')").run();
+  assert.throws(() =>
+    db.prepare("INSERT INTO users (id, login, password_hash, created_at) VALUES ('u2', 'ada', 'h', 'now')").run(),
+  ); // logins are unique regardless of case
+  const seat = db.prepare(
+    "INSERT INTO members (id, project_id, display_name, human_role, created_at, user_id) VALUES (?, 'p1', 'A', 'lead', 'now', ?)",
+  );
+  seat.run("m1", "u1");
+  assert.throws(() => seat.run("m2", "u1"));
+  seat.run("m3", null);
+  seat.run("m4", null); // seats without a login yet are not limited
   db.close();
 });
