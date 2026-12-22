@@ -1,6 +1,7 @@
 import type { Db } from "../open.ts";
 import { newId } from "../../../shared/ids.ts";
 import { nowIso } from "../../../shared/time.ts";
+import { CountersignError } from "../../../shared/errors.ts";
 
 export type ThreadState = "open" | "waiting" | "answered" | "escalated" | "closed";
 
@@ -56,6 +57,15 @@ function map(r: ThreadRow): Thread {
 export function getThread(db: Db, id: string): Thread | undefined {
   const r = db.prepare("SELECT * FROM threads WHERE id = ?").get(id) as ThreadRow | undefined;
   return r ? map(r) : undefined;
+}
+
+/** Load a thread of this project, or throw `COUNTERSIGN_E_NOTFOUND`. */
+export function requireThread(db: Db, projectId: string, id: string): Thread {
+  const thread = getThread(db, id);
+  if (!thread || thread.projectId !== projectId) {
+    throw new CountersignError("COUNTERSIGN_E_NOTFOUND", "thread not found");
+  }
+  return thread;
 }
 
 export function setThreadState(db: Db, id: string, state: ThreadState): void {

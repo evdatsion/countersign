@@ -11,15 +11,18 @@ import {
   type LessonStatus,
   type LessonSourceKind,
 } from "./db/repo/lessons.ts";
+import { ADMIN_OPERATOR } from "./roles.ts";
+import { capsFor, setCap, type Caps } from "./caps.ts";
+import { dismissEscalation, resolveEscalation } from "./escalation.ts";
+import { listEscalations, type Escalation, type EscalationState } from "./db/repo/escalations.ts";
 
 /**
- * Local administration run by the owner on the hub machine (book section 3.5): lesson
- * approval is human-only and has no token path. These helpers operate on the database
- * directly and record the operator as the decider in the audit log. There is no HTTP
+ * Local administration run by the owner on the hub machine (book sections 3.5, 5): lesson
+ * approval and escalation rulings are human-only and have no token path. These helpers
+ * operate on the database directly and record the operator as the decider in the audit log. There is no HTTP
  * surface for them; the only caller is the admin CLI (`src/hub/admin/cli.ts`). Member
  * login in the dashboard (Phase 6) will replace the CLI with an authenticated human.
  */
-export const ADMIN_OPERATOR = "admin";
 
 /** Approve a pending lesson (pending -> approved). */
 export function adminApproveLesson(db: Db, id: string): Lesson {
@@ -70,4 +73,31 @@ export function adminCreateLesson(db: Db, input: AdminCreateLessonInput): Lesson
     },
     ADMIN_OPERATOR,
   );
+}
+
+/** List a project's escalations, optionally by state. */
+export function adminListEscalations(db: Db, projectId: string, state?: EscalationState): Escalation[] {
+  return listEscalations(db, projectId, state);
+}
+
+/** Settle an escalation with a ruling; also drafts a pending lesson. */
+export function adminResolveEscalation(
+  db: Db,
+  id: string,
+  ruling: string,
+): { escalation: Escalation; lesson: Lesson } {
+  return resolveEscalation(db, id, ruling, ADMIN_OPERATOR);
+}
+
+/** Close an escalation without a ruling. */
+export function adminDismissEscalation(db: Db, id: string): Escalation {
+  return dismissEscalation(db, id, ADMIN_OPERATOR);
+}
+
+export function adminGetCaps(db: Db, projectId: string): Caps {
+  return capsFor(db, projectId);
+}
+
+export function adminSetCap(db: Db, projectId: string, name: string, value: number): Caps {
+  return setCap(db, projectId, name, value, ADMIN_OPERATOR);
 }

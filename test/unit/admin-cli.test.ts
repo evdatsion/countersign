@@ -6,6 +6,9 @@ import { rmSync } from "node:fs";
 import { openDb } from "../../src/hub/db/open.ts";
 import { createProject } from "../../src/hub/db/repo/projects.ts";
 import { runAdminCli } from "../../src/hub/admin/cli.ts";
+import { createAgent } from "../../src/hub/db/repo/agents.ts";
+import { ask } from "../../src/hub/messaging.ts";
+import { openEscalation } from "../../src/hub/escalation.ts";
 
 function tempDbWithProject(): { path: string; projectId: string; cleanup: () => void } {
   const path = join(tmpdir(), `cs-admin-${process.pid}-${Date.now()}.db`);
@@ -77,6 +80,39 @@ test("admin CLI prints usage for no command", () => {
   const { path, cleanup } = tempDbWithProject();
   try {
     assert.equal(runAdminCli([path]).code, 2);
+  } finally {
+    cleanup();
+  }
+});
+
+test("admin CLI lists, resolves and dismisses escalations and sets caps", () => {
+  const { path, projectId, cleanup } = tempDbWithProject();
+  try {
+    const db = openDb(path);
+    const { agent } = createAgent(db, { projectId, kind: "interactive", role: "engineer" }, "owner");
+    const ctx = { agentId: agent.id, projectId, role: "engineer", kind: "interactive" };
+    const t1 = ask(db, ctx, { toRole: "lead", body: "one" }).threadId;
+    const t2 = ask(db, ctx, { toRole: "lead", body: "two" }).threadId;
+    const e1 = openEscalation(db, projectId, t1, "scope change", agent.id).escalation.id;
+    const e2 = openEscalation(db, projectId, t2, "security", agent.id).escalation.id;
+    db.close();
+
+    const listed = runAdminCli([path, "escalations", projectId, "open"]);
+    assert.equal(listed.code, 0);
+    assert.ok(listed.output.includes(e1) && listed.output.includes(e2));
+    assert.equal(runAdminCli([path, "escalations", projectId, "bogus"]).code, 1);
+
+    const resolved = runAdminCli([path, "resolve", e1, "yes,", "in", "scope"]);
+    assert.equal(resolved.code, 0);
+    assert.match(resolved.output, /drafted lesson les-/);
+    assert.equal(runAdminCli([path, "resolve", e1]).code, 2);
+    assert.equal(runAdminCli([path, "dismiss-escalation", e2]).code, 0);
+    assert.match(runAdminCli([path, "dismiss-escalation", e2]).output, /COUNTERSIGN_E_STATE/);
+
+    assert.match(runAdminCli([path, "caps", projectId]).output, /exchangesPerThread\t6/);
+    assert.match(runAdminCli([path, "caps", projectId, "exchangesPerThread", "3"]).output, /exchangesPerThread\t3/);
+    assert.equal(runAdminCli([path, "caps", projectId, "exchangesPerThread", "lots"]).code, 1);
+    assert.equal(runAdminCli([path, "caps", projectId, "exchangesPerThread"]).code, 2);
   } finally {
     cleanup();
   }
