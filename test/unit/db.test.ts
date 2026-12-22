@@ -31,7 +31,7 @@ test("openDb migrates an empty database and creates every table", () => {
   const version = db.prepare("SELECT max(version) AS v FROM schema_version").get() as {
     v: number;
   };
-  assert.equal(version.v, 6);
+  assert.equal(version.v, 7);
   const names = new Set(
     (
       db.prepare("SELECT name FROM sqlite_master WHERE type='table'").all() as {
@@ -51,7 +51,7 @@ test("migrations are idempotent across a reopen", () => {
     db1.close();
     const db2 = openDb(path);
     const rows = db2.prepare("SELECT count(*) AS c FROM schema_version").get() as { c: number };
-    assert.equal(rows.c, 6); // migrations 0001-0006 each recorded exactly once
+    assert.equal(rows.c, 7); // migrations 0001-0007 each recorded exactly once
     db2.close();
   } finally {
     for (const suffix of ["", "-wal", "-shm"]) rmSync(path + suffix, { force: true });
