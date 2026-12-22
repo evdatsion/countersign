@@ -60,3 +60,15 @@ test("waitForAnswer returns null when no answer arrives before the deadline", as
   });
   assert.equal(answer, null);
 });
+
+test("waitForAnswer also returns a human ruling on the thread", async () => {
+  const client = {
+    inbox: () =>
+      Promise.resolve({
+        messages: [{ id: "m-9", threadId: "thr-1", type: "escalation_note", body: "ship it behind a flag" }],
+      }),
+    read: () => Promise.resolve({}),
+  };
+  const answer = await waitForAnswer(client, "thr-1", 10, { now: () => 0, sleep: () => Promise.resolve() });
+  assert.equal(answer, "ship it behind a flag");
+});

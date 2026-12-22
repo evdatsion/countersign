@@ -42,8 +42,11 @@ export interface WaitOptions {
   sleep?: (ms: number) => Promise<void>;
 }
 
+/** Message types that settle an ask: an agent's answer or a human's ruling. */
+const ANSWER_TYPES: readonly string[] = ["answer", "escalation_note"];
+
 /**
- * Poll the agent's inbox for an answer in the given thread, up to `waitMs`. Returns the
+ * Poll the agent's inbox for an answer (or a human ruling) in the given thread, up to `waitMs`. Returns the
  * answer body (marking it read) or null if none arrived in time. The clock and sleep are
  * injectable so the loop is testable without real time.
  */
@@ -59,7 +62,7 @@ export async function waitForAnswer(
   const deadline = now() + waitMs;
   for (;;) {
     const res = (await client.inbox()) as InboxResponse;
-    const answer = (res.messages ?? []).find((m) => m.threadId === threadId && m.type === "answer");
+    const answer = (res.messages ?? []).find((m) => m.threadId === threadId && ANSWER_TYPES.includes(m.type));
     if (answer) {
       try {
         await client.read(answer.id);

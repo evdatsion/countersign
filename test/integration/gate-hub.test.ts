@@ -102,3 +102,29 @@ test("a secret in cs_reply is blocked and never stored", async () => {
     server.close();
   }
 });
+
+test("a secret in cohort refs or a ref path is blocked too", async () => {
+  const { db, server, tool } = await withTools();
+  try {
+    const viaRefs = (await tool("cs_ask").handler({
+      to: "lead",
+      question: "see the decision",
+      cohort_refs: [SECRET],
+    })) as { blocked?: boolean };
+    assert.equal(viaRefs.blocked, true);
+    const viaPath = (await tool("cs_reply").handler({
+      thread_id: "thr-x",
+      body: "see file",
+      refs: [{ path: `config/${SECRET}.json` }],
+    })) as { blocked?: boolean };
+    assert.equal(viaPath.blocked, true);
+    const viaBlocker = (await tool("cs_blocker").handler({ summary: "stuck", tried: `key ${SECRET}` })) as {
+      blocked?: boolean;
+    };
+    assert.equal(viaBlocker.blocked, true);
+    const rows = db.prepare("SELECT body, cohort_refs_json, refs_json FROM messages").all();
+    assert.ok(!JSON.stringify(rows).includes(SECRET));
+  } finally {
+    server.close();
+  }
+});

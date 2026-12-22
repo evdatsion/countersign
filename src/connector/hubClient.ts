@@ -30,6 +30,14 @@ export interface SuggestLessonArgs {
   cohortRefs?: unknown;
 }
 
+export interface PostArgs {
+  body: string;
+  subject?: string;
+  refs?: unknown;
+  cohortRefs?: unknown;
+  gateReport?: unknown;
+}
+
 interface ErrorBody {
   error?: string;
   code?: string;
@@ -92,6 +100,47 @@ export class HubClient {
       cohortRefs: args.cohortRefs,
       gateReport: args.gateReport,
     });
+  }
+
+  /** Tell the lead this agent is blocked. */
+  blocker(args: PostArgs): Promise<unknown> {
+    return this.#send("POST", "/api/blocker", args);
+  }
+
+  /** Send a message to every other agent in the project (lead only). */
+  broadcast(args: PostArgs): Promise<unknown> {
+    return this.#send("POST", "/api/broadcast", args);
+  }
+
+  /** List the project's escalations, optionally by state (lead only). */
+  listEscalations(state?: string): Promise<unknown> {
+    return this.#send("GET", `/api/escalations${state ? `?state=${encodeURIComponent(state)}` : ""}`);
+  }
+
+  /**
+   * Follow the project's server-sent events, calling `onEvent` with each event name, until
+   * the stream ends or `signal` aborts. Rejects on a non-2xx response.
+   */
+  async events(onEvent: (event: string) => void, signal?: AbortSignal): Promise<void> {
+    const res = await fetch(`${this.#cfg.baseUrl}/api/events`, {
+      headers: { authorization: `Bearer ${this.#cfg.token}` },
+      signal,
+    });
+    if (!res.ok || !res.body) {
+      throw new CountersignError("COUNTERSIGN_E_HUB", `hub ${String(res.status)}: event stream refused`);
+    }
+    const decoder = new TextDecoder();
+    let buf = "";
+    for await (const chunk of res.body) {
+      buf += decoder.decode(chunk, { stream: true });
+      let end: number;
+      while ((end = buf.indexOf("\n\n")) >= 0) {
+        const frame = buf.slice(0, end);
+        buf = buf.slice(end + 2);
+        const line = frame.split("\n").find((l) => l.startsWith("event: "));
+        if (line) onEvent(line.slice(7));
+      }
+    }
   }
 
   /** Fetch this agent's unread inbox. */
