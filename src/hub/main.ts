@@ -1,7 +1,8 @@
 import { readFileSync } from "node:fs";
+import type { Server } from "node:http";
+import type { AddressInfo } from "node:net";
 import { createServer as createHttpsServer } from "node:https";
 import { parseArgs } from "node:util";
-import { fileURLToPath } from "node:url";
 import { openDb } from "./db/open.ts";
 import { createHubServer } from "./http/server.ts";
 
@@ -11,7 +12,7 @@ import { createHubServer } from "./http/server.ts";
  * HTTPS reverse proxy. The dashboard's login cookie is marked Secure, so browsers send
  * it only over HTTPS (or to localhost).
  *
- *   node src/hub/main.ts --db <path> [--host 127.0.0.1] [--port 8787] [--tls-cert f --tls-key f]
+ *   countersign hub --db <path> [--host 127.0.0.1] [--port 8787] [--tls-cert f --tls-key f]
  */
 export interface ServeOptions {
   db: string;
@@ -42,9 +43,8 @@ export function parseServeArgs(argv: readonly string[]): ServeOptions {
   return { db: values.db, host: values.host, port, tlsCert: values["tls-cert"], tlsKey: values["tls-key"] };
 }
 
-const entry = process.argv[1];
-if (entry !== undefined && fileURLToPath(import.meta.url) === entry) {
-  const opts = parseServeArgs(process.argv.slice(2));
+/** Open the database and listen. Prints the address once the hub is up. */
+export function serve(opts: ServeOptions): Server {
   const db = openDb(opts.db);
   const { server: plain } = createHubServer(db);
   const server =
@@ -56,6 +56,8 @@ if (entry !== undefined && fileURLToPath(import.meta.url) === entry) {
       : plain;
   server.listen(opts.port, opts.host, () => {
     const scheme = server === plain ? "http" : "https";
-    process.stdout.write(`countersign hub listening on ${scheme}://${opts.host}:${String(opts.port)}\n`);
+    const { port } = server.address() as AddressInfo;
+    process.stdout.write(`countersign hub listening on ${scheme}://${opts.host}:${String(port)}\n`);
   });
+  return server;
 }

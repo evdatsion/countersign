@@ -1,12 +1,12 @@
 import { spawn } from "node:child_process";
-import { fileURLToPath } from "node:url";
+import { siblingFile } from "../../shared/paths.ts";
 import type { HubClient } from "../hubClient.ts";
-import { CohortClient, cohortConfigFromEnv } from "../cohort/client.ts";
+import { CohortClient, cohortSettings } from "../cohort/client.ts";
 import { proposeRecord } from "../cohort/propose.ts";
 import { Journal } from "./journal.ts";
 import { sendApprovedLessons, type LessonSummary } from "./propose.ts";
 
-const RUN = fileURLToPath(new URL("./run.ts", import.meta.url));
+const RUN = siblingFile(import.meta.url, "./run");
 
 /**
  * Start the proposer in the background. A proposal can commit, push and open a pull request,
@@ -27,14 +27,13 @@ export function proposerFromEnv(
   env: NodeJS.ProcessEnv,
   log?: (message: string) => void,
 ): (() => Promise<LessonSummary | undefined>) | undefined {
-  const cfg = cohortConfigFromEnv(env);
+  const cfg = cohortSettings(env, cwd);
   if (!cfg) return undefined;
-  const className = env["COUNTERSIGN_COHORT_LESSON_CLASS"] || undefined;
   return () =>
     sendApprovedLessons({
       hub,
       cohort: new CohortClient(cfg),
-      propose: (kind, text) => proposeRecord(cfg, kind, text, className),
+      propose: (kind, text) => proposeRecord(cfg, kind, text, cfg.lessonClass || undefined),
       journal: new Journal(cwd),
       log,
     });

@@ -5,6 +5,7 @@ import {
   type Server,
 } from "node:http";
 import type { Db } from "../db/open.ts";
+import { getProject } from "../db/repo/projects.ts";
 import { authenticate, type AuthContext } from "../auth.ts";
 import { ask, blocker, broadcast, reply, inbox, markMessageRead } from "../messaging.ts";
 import { SseHub } from "../sse.ts";
@@ -57,6 +58,12 @@ async function handle(db: Db, sse: SseHub, req: IncomingMessage, res: ServerResp
     return;
   }
   const ctx: AuthContext = authenticate(db, token);
+
+  if (method === "GET" && path === "/api/me") {
+    const project = getProject(db, ctx.projectId);
+    sendJson(res, 200, { ...ctx, projectName: project?.name, cohortRequired: project?.cohortRequired ?? false });
+    return;
+  }
 
   if (method === "POST" && path === "/api/ask") {
     const body = requireFields(await readJson(req), ["toRole", "body"], "ask");

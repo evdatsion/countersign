@@ -3,7 +3,7 @@ import type { Readable, Writable } from "node:stream";
 import { HubClient, type HubClientConfig } from "../hubClient.ts";
 import { buildTools } from "../tools.ts";
 import { loadConfig } from "../config.ts";
-import { cohortFromEnv } from "../cohort/client.ts";
+import { cohortFor } from "../cohort/client.ts";
 import { ensureBaseline } from "../donecheck/baseline.ts";
 import { runMcpServer } from "./server.ts";
 
@@ -37,7 +37,7 @@ export function startFromEnv(
     // Without a baseline the done-check says so; messaging still works.
   }
   runMcpServer(
-    buildTools(new HubClient(resolveConfig(cwd, env)), cohortFromEnv(env), { toolTimeoutMs, projectDir: cwd }),
+    buildTools(new HubClient(resolveConfig(cwd, env)), cohortFor(env, cwd), { toolTimeoutMs, projectDir: cwd }),
     input,
     output,
   );

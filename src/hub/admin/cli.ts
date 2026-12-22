@@ -1,4 +1,3 @@
-import { fileURLToPath } from "node:url";
 import { openDb } from "../db/open.ts";
 import {
   adminApproveLesson,
@@ -27,19 +26,19 @@ import { HUMAN_ROLES } from "../dashboard/service.ts";
  * Countersign hub admin CLI. Lesson approval and escalation rulings are human-only
  * (book sections 3.5, 5), so they have no network endpoint; the owner runs this on the hub machine, next to the database.
  *
- *   node src/hub/admin/cli.ts <db-path> list <project-id> [status]
- *   node src/hub/admin/cli.ts <db-path> approve <lesson-id>
- *   node src/hub/admin/cli.ts <db-path> edit <lesson-id> <new text...>
- *   node src/hub/admin/cli.ts <db-path> dismiss <lesson-id>
- *   node src/hub/admin/cli.ts <db-path> retry <lesson-id>
- *   node src/hub/admin/cli.ts <db-path> create <project-id> <source-kind> <text...>
- *   node src/hub/admin/cli.ts <db-path> escalations <project-id> [state]
- *   node src/hub/admin/cli.ts <db-path> resolve <escalation-id> <ruling...>
- *   node src/hub/admin/cli.ts <db-path> dismiss-escalation <escalation-id>
- *   node src/hub/admin/cli.ts <db-path> caps <project-id> [<name> <value>]
- *   node src/hub/admin/cli.ts <db-path> create-project <name...>
- *   node src/hub/admin/cli.ts <db-path> add-member <project-id> <lead|engineer|observer> <name...>
- *   node src/hub/admin/cli.ts <db-path> invite <member-id>
+ *   countersign admin <db-path> list <project-id> [status]
+ *   countersign admin <db-path> approve <lesson-id>
+ *   countersign admin <db-path> edit <lesson-id> <new text...>
+ *   countersign admin <db-path> dismiss <lesson-id>
+ *   countersign admin <db-path> retry <lesson-id>
+ *   countersign admin <db-path> create <project-id> <source-kind> <text...>
+ *   countersign admin <db-path> escalations <project-id> [state]
+ *   countersign admin <db-path> resolve <escalation-id> <ruling...>
+ *   countersign admin <db-path> dismiss-escalation <escalation-id>
+ *   countersign admin <db-path> caps <project-id> [<name> <value>]
+ *   countersign admin <db-path> create-project <name...>
+ *   countersign admin <db-path> add-member <project-id> <lead|engineer|observer> <name...>
+ *   countersign admin <db-path> invite <member-id>
  *
  * `add-member` and `invite` print a one-time invite link fragment; the person opens it on
  * the hub's dashboard address to set a login and password.
@@ -173,12 +172,4 @@ export function runAdminCli(argv: readonly string[]): CliResult {
   } finally {
     db.close();
   }
-}
-
-// Run only when executed directly, not when imported by tests.
-const entry = process.argv[1];
-if (entry !== undefined && fileURLToPath(import.meta.url) === entry) {
-  const result = runAdminCli(process.argv.slice(2));
-  process.stdout.write(`${result.output}\n`);
-  process.exit(result.code);
 }
