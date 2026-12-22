@@ -171,3 +171,24 @@ test("a keychain that loses the token falls back to the file", (t) => {
   p.connect({ tokenStore: memoryKeychain(true) });
   assert.equal(loadConfig(p.dir, () => undefined).token, "cs_tok");
 });
+
+test("asking before each send is kept on reconnect, can be turned off, and leaves the person's own rules", (t) => {
+  const p = project(t);
+  const mine = { permissions: { ask: ["Bash(git push)", "mcp__countersign__cs_ask"] } };
+  p.write(SETTINGS, mine);
+  const ask = () => (p.read(SETTINGS)["permissions"] as { ask?: string[] }).ask ?? [];
+  assert.equal(p.connect().confirmBeforeSend, false);
+  assert.deepEqual(ask(), mine.permissions.ask);
+
+  p.connect({ confirmBeforeSend: true });
+  const sending = ["cs_ask", "cs_reply", "cs_blocker", "cs_broadcast", "cs_report_done", "cs_lesson"].map((n) => `mcp__countersign__${n}`);
+  assert.deepEqual(ask().toSorted(), ["Bash(git push)", ...sending].toSorted());
+  assert.equal(p.connect().confirmBeforeSend, true);
+  assert.equal(ask().length, 7);
+
+  p.connect({ confirmBeforeSend: false });
+  assert.deepEqual(ask(), mine.permissions.ask);
+  p.connect({ confirmBeforeSend: true });
+  disconnect(p.dir);
+  assert.deepEqual(p.read(SETTINGS), mine);
+});

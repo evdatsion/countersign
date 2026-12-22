@@ -5,6 +5,7 @@ import { decide, type PolicyConfig } from "./policy.ts";
 import { runGate, type GateConfig, type Ref } from "../gate/gate.ts";
 import type { CohortClient } from "../cohort/client.ts";
 import { fenceTeamMemory } from "../../shared/fence.ts";
+import { isString } from "../../shared/schema.ts";
 import { CountersignError } from "../../shared/errors.ts";
 
 /** What the model returns for one question. */
@@ -20,6 +21,8 @@ export interface ModelRunInput {
   cwd: string;
   /** The most this run may spend; handed to the SDK so it stops at the cap. */
   maxBudgetUsd: number;
+  /** Paths the model must not read. */
+  neverShare?: readonly string[];
 }
 
 /** The read-only model the responder drives. The real one wraps the Agent SDK; tests fake it. */
@@ -53,6 +56,8 @@ export interface ResponderDeps {
   /** Already-fenced project brief to include in every prompt. */
   brief?: string;
   gate?: GateConfig;
+  /** How long a question waits for the lead's own session before the responder takes it. Default: not at all. */
+  afterMs?: number;
   policy?: PolicyConfig;
   /** Send approved lessons to Cohort; called once per pass of the loop (book section 6.4). */
   sendLessons?: () => Promise<unknown>;
@@ -64,6 +69,8 @@ export interface RespondSummary {
   sent: number;
   held: number;
   escalated: number;
+  /** Questions still left to the lead's own session. */
+  waiting: number;
   /** Questions left untouched because the daily budget was exhausted. */
   skippedBudget: number;
 }
@@ -74,9 +81,13 @@ interface InboxMessage {
   fromRole: string;
   type: string;
   body: string;
+  createdAt: string;
 }
 
-/** Pick the answerable questions out of a loosely-typed inbox response. */
+/**
+ * Pick the answerable questions out of a loosely-typed inbox response. A thread that someone
+ * already answered, or that waits for a person, is not the responder's.
+ */
 function inboxQuestions(raw: unknown): InboxMessage[] {
   const messages = (raw as { messages?: unknown }).messages;
   if (!Array.isArray(messages)) return [];
@@ -86,6 +97,7 @@ function inboxQuestions(raw: unknown): InboxMessage[] {
     const r = m as Record<string, unknown>;
     const type = typeof r["type"] === "string" ? r["type"] : "";
     if (type !== "question" && type !== "blocker") continue;
+    if (isString(r["threadState"]) && r["threadState"] !== "waiting") continue;
     if (typeof r["id"] !== "string" || typeof r["threadId"] !== "string") continue;
     out.push({
       id: r["id"],
@@ -93,6 +105,7 @@ function inboxQuestions(raw: unknown): InboxMessage[] {
       fromRole: typeof r["fromRole"] === "string" ? r["fromRole"] : "teammate",
       type,
       body: typeof r["body"] === "string" ? r["body"] : "",
+      createdAt: isString(r["createdAt"]) ? r["createdAt"] : "",
     });
   }
   return out;
@@ -100,7 +113,7 @@ function inboxQuestions(raw: unknown): InboxMessage[] {
 
 /** Run the model once and charge its cost, whatever the outcome. */
 async function runAndCharge(deps: ResponderDeps, prompt: string): Promise<ModelRunResult> {
-  const run = await deps.model.run({ prompt, cwd: deps.cwd, maxBudgetUsd: deps.budget.perRunLimit() });
+  const run = await deps.model.run({ prompt, cwd: deps.cwd, maxBudgetUsd: deps.budget.perRunLimit(), neverShare: deps.gate?.neverShareGlobs });
   deps.budget.charge(run.costUsd);
   return run;
 }
@@ -133,7 +146,9 @@ async function cohortFor(deps: ResponderDeps, question: string): Promise<string 
  * answer's text and refs pass through the privacy gate before anything leaves the machine;
  * a gate block becomes an escalation rather than a silent drop.
  */
-async function handleOne(deps: ResponderDeps, m: InboxMessage): Promise<"sent" | "held" | "escalated"> {
+async function handleOne(all: ResponderDeps, m: InboxMessage): Promise<"sent" | "held" | "escalated"> {
+  // Read the gate's settings once and first: a broken config must stop us before the model costs anything.
+  const deps = { ...all, gate: { ...all.gate } };
   const cohort = await cohortFor(deps, m.body);
   const prompt = buildPrompt({
     threadId: m.threadId,
@@ -191,9 +206,13 @@ async function handleOne(deps: ResponderDeps, m: InboxMessage): Promise<"sent" |
  * question is logged and does not stop the others.
  */
 export async function respondOnce(deps: ResponderDeps): Promise<RespondSummary> {
-  const summary: RespondSummary = { handled: 0, sent: 0, held: 0, escalated: 0, skippedBudget: 0 };
+  const summary: RespondSummary = { handled: 0, sent: 0, held: 0, escalated: 0, waiting: 0, skippedBudget: 0 };
   const questions = inboxQuestions(await deps.hub.inbox());
   for (const m of questions) {
+    if (Date.now() - Date.parse(m.createdAt) < (deps.afterMs ?? 0)) {
+      summary.waiting += 1;
+      continue;
+    }
     if (!deps.budget.canSpend()) {
       summary.skippedBudget += 1;
       continue;

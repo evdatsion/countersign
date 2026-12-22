@@ -4,11 +4,25 @@ import { resolveConfig } from "../mcp/index.ts";
 import { cohortFor } from "../cohort/client.ts";
 import { buildCohortBrief } from "../cohort/brief.ts";
 import { CONNECTOR_DIR } from "../config.ts";
+import { projectGate } from "../gate/project.ts";
 import { proposerFromEnv } from "../lessons/start.ts";
 import { Budget, DEFAULT_BUDGET } from "./budget.ts";
 import { chooseBackend, loadApiKey, type KeychainBackend } from "../keychain.ts";
 import { SdkResponderModel } from "./sdk.ts";
+import { CountersignError } from "../../shared/errors.ts";
 import { runResponder, type ResponderDeps } from "./runner.ts";
+
+/** How long a question waits for the lead's own session (book section 3.3). */
+const DEFAULT_AFTER_MINUTES = 5;
+
+/** The wait in milliseconds; 0 answers at once. */
+export function afterMs(value: string | undefined): number {
+  const minutes = value?.trim() ? Number(value) : DEFAULT_AFTER_MINUTES;
+  if (!(minutes >= 0 && Number.isFinite(minutes))) {
+    throw new CountersignError("COUNTERSIGN_E_CONFIG", "COUNTERSIGN_RESPONDER_AFTER_MINUTES: expected a number of minutes");
+  }
+  return minutes * 60_000;
+}
 
 /** Where this project's responder key is kept. */
 export function keyBackend(cwd: string): KeychainBackend {
@@ -52,6 +66,8 @@ export async function startResponder(
     cwd,
     cohort,
     brief,
+    gate: projectGate(cwd),
+    afterMs: afterMs(env["COUNTERSIGN_RESPONDER_AFTER_MINUTES"]),
     sendLessons: proposerFromEnv(hub, cwd, env),
     log: (message) => process.stderr.write(`${message}\n`),
   };
