@@ -7,6 +7,7 @@ import { requireFields, oneOf } from "../../shared/schema.ts";
 import { CountersignError } from "../../shared/errors.ts";
 import { ESCALATION_STATES, type EscalationState } from "../db/repo/escalations.ts";
 import { LESSON_STATUSES, type LessonStatus } from "../db/repo/lessons.ts";
+import { type DraftState } from "../db/repo/drafts.ts";
 import type { HumanRole, AgentKind } from "../roles.ts";
 import {
   login,
@@ -221,6 +222,11 @@ export async function handleDashboard(
       }
       return sendJson(res, 200, { lines: svc.audit(db, userId, projectId, limit, before) });
     }
+    if (rest === "drafts") {
+      const s = url.searchParams.get("state");
+      const state = s === null ? undefined : oneOf<DraftState>(s, ["pending", "sent", "discarded"], "state");
+      return sendJson(res, 200, { drafts: svc.drafts(db, userId, projectId, state) });
+    }
     if (rest === "settings") return sendJson(res, 200, svc.settings(db, userId, projectId));
     if (rest === "events") {
       svc.requireMember(db, userId, projectId);
@@ -271,6 +277,20 @@ export async function handleDashboard(
     const escalation = svc.dismiss(db, userId, projectId, id);
     sse.publish(projectId, "escalation", { kind: "dismissed", escalationId: id, threadId: escalation.threadId });
     return sendJson(res, 200, { escalation });
+  }
+  const draft = /^drafts\/([^/]+)\/(approve|discard)$/.exec(rest);
+  if (draft) {
+    const id = draft[1]!;
+    if (draft[2] === "approve") {
+      const result = svc.approveDraftAction(db, userId, projectId, id);
+      sse.publish(projectId, "draft", { kind: "approved", draftId: id, threadId: result.draft.threadId });
+      sse.publish(projectId, "message", { kind: "reply", threadId: result.draft.threadId });
+      sse.publish(projectId, "lesson", { kind: "drafted", lessonId: result.lesson.id });
+      return sendJson(res, 200, result);
+    }
+    const discarded = svc.discardDraftAction(db, userId, projectId, id);
+    sse.publish(projectId, "draft", { kind: "discarded", draftId: id, threadId: discarded.threadId });
+    return sendJson(res, 200, { draft: discarded });
   }
   const lesson = /^lessons\/([^/]+)\/([a-z]+)$/.exec(rest);
   if (lesson) {

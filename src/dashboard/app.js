@@ -282,7 +282,7 @@ function listen(projectId) {
       void render(false).then(() => announce("Updated with new activity."));
     }, 300);
   };
-  for (const name of ["message", "escalation", "lesson"]) events.addEventListener(name, refresh);
+  for (const name of ["message", "escalation", "lesson", "draft"]) events.addEventListener(name, refresh);
 }
 
 function stopListening() {
@@ -423,7 +423,8 @@ function renderProjects() {
  */
 async function renderProject(projectId, section, detail) {
   const ov = await api(`projects/${encodeURIComponent(projectId)}/overview`);
-  const needs = ov.needsYou.openEscalations + ov.needsYou.pendingLessons + ov.needsYou.failedLessons;
+  const needs =
+    ov.needsYou.openEscalations + ov.needsYou.pendingLessons + ov.needsYou.failedLessons + ov.needsYou.pendingDrafts;
   renderTabs(projectId, section, needs);
   listen(projectId);
   const isLead = ov.you.humanRole === "lead";
@@ -442,11 +443,17 @@ const LEAD_ONLY = "Only a lead of this project can decide these. You can read th
 async function renderNeeds(base, projectId, ov, isLead) {
   page(`Needs you · ${ov.project.name}`);
   if (!isLead) main.append(h("p", { class: "hint" }, LEAD_ONLY));
-  const [esc, pending, failed] = await Promise.all([
+  const [esc, pending, failed, draftsPending] = await Promise.all([
     api(`${base}/escalations?state=open`),
     api(`${base}/lessons?status=pending`),
     api(`${base}/lessons?status=failed`),
+    api(`${base}/drafts?state=pending`),
   ]);
+
+  main.append(h("h2", {}, `Proposed answers (${String(draftsPending.drafts.length)})`));
+  main.append(h("p", { class: "hint" }, "The head responder drafted these decision answers and is waiting for you. Approving one sends it to the thread and saves it as a lesson draft for team memory."));
+  if (draftsPending.drafts.length === 0) main.append(h("p", {}, "No answers are waiting for approval."));
+  for (const d of draftsPending.drafts) main.append(draftCard(base, projectId, d, isLead));
 
   main.append(h("h2", {}, `Escalations (${String(esc.escalations.length)})`));
   main.append(h("p", { class: "hint" }, "Agents stopped and asked for a person. Your ruling goes to every agent in the thread and is saved as a lesson draft for team memory."));
@@ -462,6 +469,57 @@ async function renderNeeds(base, projectId, ov, isLead) {
     main.append(h("h2", {}, `Lessons that failed to reach Cohort (${String(failed.lessons.length)})`));
     for (const l of failed.lessons) main.append(lessonCard(base, projectId, l, isLead));
   }
+}
+
+/** @param {any} d */
+function draftRefsLine(d) {
+  const parts = [];
+  if (Array.isArray(d.refs)) {
+    for (const r of d.refs) {
+      if (r && typeof r.path === "string") {
+        const lines = Array.isArray(r.lines) && r.lines.length === 2 ? `:${String(r.lines[0])}-${String(r.lines[1])}` : "";
+        parts.push(`${r.path}${lines}`);
+      }
+    }
+  }
+  if (Array.isArray(d.cohortRefs)) for (const c of d.cohortRefs) if (typeof c === "string") parts.push(c);
+  return parts;
+}
+
+/** @param {string} base @param {string} projectId @param {any} d @param {boolean} isLead */
+function draftCard(base, projectId, d, isLead) {
+  const card = h(
+    "article",
+    { class: `card${d.state === "pending" ? " needs" : ""}` },
+    h("p", { class: "meta" },
+      `Confidence ${(Number(d.confidence) * 100).toFixed(0)}%`, " · proposed ", time(d.createdAt),
+      " · ", h("a", { href: `#/p/${encodeURIComponent(projectId)}/threads/${encodeURIComponent(d.threadId)}` }, "Read the thread")),
+    h("p", { class: "body" }, d.answer),
+  );
+  const refs = draftRefsLine(d);
+  if (refs.length > 0) card.append(h("p", { class: "meta" }, `Grounded in: ${refs.join(", ")}`));
+  if (!isLead || d.state !== "pending") return card;
+  const err = errorSlot();
+  const url = `${base}/drafts/${encodeURIComponent(d.id)}`;
+  const approve = /** @type {HTMLButtonElement} */ (h("button", { type: "button" }, "Approve and send this answer"));
+  const discard = /** @type {HTMLButtonElement} */ (h("button", { type: "button", class: "secondary" }, "Discard"));
+  approve.addEventListener("click", () =>
+    act(approve, err, async () => {
+      await api(`${url}/approve`, {});
+      announce("Answer sent to the thread. A lesson draft was created.");
+      await render(false);
+    }),
+  );
+  discard.addEventListener("click", () =>
+    act(discard, err, async () => {
+      if (!confirm("Discard this proposed answer? Nothing is sent.")) return;
+      await api(`${url}/discard`, {});
+      announce("Proposed answer discarded.");
+      await render(false);
+    }),
+  );
+  card.append(err, h("div", { class: "row" }, approve, discard));
+  return card;
 }
 
 /** @param {string} base @param {string} projectId @param {any} e @param {boolean} isLead */
