@@ -1,6 +1,7 @@
 import type { Db } from "../open.ts";
 import { nowIso } from "../../../shared/time.ts";
 import type { Message } from "./messages.ts";
+import { ADMIN_OPERATOR, HUMAN_SENDER_ROLE } from "../../roles.ts";
 
 export type DeliveryState = "queued" | "delivered" | "read";
 
@@ -46,6 +47,7 @@ interface MessageRow {
  * Unread (queued or delivered) messages for an agent, oldest first. The sender's current
  * role is joined from the agents table so delivery can fence the message with an
  * authoritative role (book 6.2); it is never taken from client input.
+ * Messages the human operator sent carry the reserved human role.
  */
 export function inboxFor(db: Db, agentId: string): Message[] {
   const rows = db
@@ -60,7 +62,7 @@ export function inboxFor(db: Db, agentId: string): Message[] {
     id: r.id,
     threadId: r.thread_id,
     fromAgent: r.from_agent,
-    fromRole: r.from_role,
+    fromRole: r.from_agent === ADMIN_OPERATOR ? HUMAN_SENDER_ROLE : r.from_role,
     toRole: r.to_role,
     toAgent: r.to_agent,
     type: r.type,

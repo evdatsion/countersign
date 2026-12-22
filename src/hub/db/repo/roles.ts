@@ -1,6 +1,7 @@
 import type { Db } from "../open.ts";
 import type { RolePolicy } from "../../roles.ts";
-import { DEFAULT_ROLES } from "../../roles.ts";
+import { DEFAULT_ROLES, HUMAN_SENDER_ROLE } from "../../roles.ts";
+import { CountersignError } from "../../../shared/errors.ts";
 
 interface RoleRow {
   policy_json: string;
@@ -8,6 +9,9 @@ interface RoleRow {
 
 /** Upsert a role's policy for a project. */
 export function setRole(db: Db, projectId: string, name: string, policy: RolePolicy): void {
+  if (name === HUMAN_SENDER_ROLE) {
+    throw new CountersignError("COUNTERSIGN_E_SCHEMA", `role name is reserved: ${name}`);
+  }
   db.prepare(
     "INSERT INTO roles (project_id, name, policy_json) VALUES (?, ?, ?) " +
       "ON CONFLICT(project_id, name) DO UPDATE SET policy_json = excluded.policy_json",

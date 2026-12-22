@@ -11,6 +11,12 @@ export interface RolePolicy {
   canAnswer: AnswerScope;
 }
 
+/** Recorded as the actor or sender when the owner acts through the admin CLI. */
+export const ADMIN_OPERATOR = "admin";
+
+/** The role shown to agents on a human's messages; no agent role may use this name. */
+export const HUMAN_SENDER_ROLE = "human";
+
 /** Default role matrix (book 5.1). Editable per project; stored as policy_json. */
 export const DEFAULT_ROLES: Readonly<Record<string, RolePolicy>> = {
   lead: { canMessage: "everyone", canAnswer: "everything" },

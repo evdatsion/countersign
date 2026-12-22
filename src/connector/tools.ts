@@ -64,8 +64,7 @@ function strArray(v: unknown): string[] {
  * Build the `cs_*` tools the connector exposes to the local agent (book section 6.1).
  * Messaging tools map to hub endpoints; `cs_context` and `cs_why` read the team memory
  * through the optional Cohort client and degrade to a plain note when it is absent
- * (book section 3.5). Tools tied to later phases (blocker, done report, broadcast) arrive
- * with those phases.
+ * (book section 3.5). The done report arrives with the done-check phase.
  */
 export function buildTools(client: HubClient, cohort?: CohortClient, opts: ToolOptions = {}): McpTool[] {
   const memoryUnavailable = (): string =>
@@ -73,8 +72,8 @@ export function buildTools(client: HubClient, cohort?: CohortClient, opts: ToolO
   const toolTimeoutMs = opts.toolTimeoutMs ?? DEFAULT_TOOL_TIMEOUT_MS;
 
   /** Result returned to the agent when the privacy gate blocks a send (nothing is sent). */
-  const blocked = (text: string, refs: Ref[]): { blocked: true; reason: string; gateReport: unknown } => {
-    const g = runGate(text, refs, opts.gate);
+  const blocked = (text: string, refs: Ref[], extra: string[] = []): { blocked: true; reason: string; gateReport: unknown } => {
+    const g = runGate(text, refs, opts.gate, extra);
     return { blocked: true, reason: g.reason ?? "blocked by the privacy gate", gateReport: g.report };
   };
 
@@ -96,8 +95,9 @@ export function buildTools(client: HubClient, cohort?: CohortClient, opts: ToolO
       },
       handler: async (a) => {
         const refs = parseRefs(a["refs"]);
-        const gate = runGate(str(a["question"]), refs, opts.gate);
-        if (!gate.allowed) return blocked(str(a["question"]), refs);
+        const extra = [str(a["to"]), ...strArray(a["cohort_refs"])];
+        const gate = runGate(str(a["question"]), refs, opts.gate, extra);
+        if (!gate.allowed) return blocked(str(a["question"]), refs, extra);
         const asked = (await client.ask({
           toRole: str(a["to"]),
           body: gate.text,
@@ -128,10 +128,56 @@ export function buildTools(client: HubClient, cohort?: CohortClient, opts: ToolO
       },
       handler: (a) => {
         const refs = parseRefs(a["refs"]);
-        const gate = runGate(str(a["body"]), refs, opts.gate);
-        if (!gate.allowed) return Promise.resolve(blocked(str(a["body"]), refs));
+        const extra = strArray(a["cohort_refs"]);
+        const gate = runGate(str(a["body"]), refs, opts.gate, extra);
+        if (!gate.allowed) return Promise.resolve(blocked(str(a["body"]), refs, extra));
         return client.reply({
           threadId: str(a["thread_id"]),
+          body: gate.text,
+          refs: gate.refs,
+          cohortRefs: a["cohort_refs"],
+          gateReport: gate.report,
+        });
+      },
+    },
+    {
+      name: "cs_blocker",
+      description: "Tell the lead you are stuck: what blocks you and what you already tried.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          summary: { type: "string" },
+          tried: { type: "string" },
+          refs: REF_SCHEMA,
+        },
+        required: ["summary", "tried"],
+      },
+      handler: (a) => {
+        const refs = parseRefs(a["refs"]);
+        const text = `${str(a["summary"])}\n\nTried: ${str(a["tried"])}`;
+        const gate = runGate(text, refs, opts.gate);
+        if (!gate.allowed) return Promise.resolve(blocked(text, refs));
+        return client.blocker({ body: gate.text, refs: gate.refs, gateReport: gate.report });
+      },
+    },
+    {
+      name: "cs_broadcast",
+      description: "Lead only: send a message to every other agent in the project.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          body: { type: "string" },
+          refs: REF_SCHEMA,
+          cohort_refs: { type: "array", items: { type: "string" } },
+        },
+        required: ["body"],
+      },
+      handler: (a) => {
+        const refs = parseRefs(a["refs"]);
+        const extra = strArray(a["cohort_refs"]);
+        const gate = runGate(str(a["body"]), refs, opts.gate, extra);
+        if (!gate.allowed) return Promise.resolve(blocked(str(a["body"]), refs, extra));
+        return client.broadcast({
           body: gate.text,
           refs: gate.refs,
           cohortRefs: a["cohort_refs"],
@@ -194,8 +240,9 @@ export function buildTools(client: HubClient, cohort?: CohortClient, opts: ToolO
         required: ["text"],
       },
       handler: (a) => {
-        const gate = runGate(str(a["text"]), [], opts.gate);
-        if (!gate.allowed) return Promise.resolve(blocked(str(a["text"]), []));
+        const extra = strArray(a["cohort_refs"]);
+        const gate = runGate(str(a["text"]), [], opts.gate, extra);
+        if (!gate.allowed) return Promise.resolve(blocked(str(a["text"]), [], extra));
         return client.suggestLesson({
           text: gate.text,
           threadId: a["thread_id"] === undefined ? undefined : str(a["thread_id"]),

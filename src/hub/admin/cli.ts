@@ -7,13 +7,20 @@ import {
   adminRetryLesson,
   adminListLessons,
   adminCreateLesson,
+  adminListEscalations,
+  adminResolveEscalation,
+  adminDismissEscalation,
+  adminGetCaps,
+  adminSetCap,
 } from "../admin.ts";
 import { isCountersignError } from "../../shared/errors.ts";
 import { LESSON_SOURCE_KINDS, type LessonSourceKind, type LessonStatus } from "../db/repo/lessons.ts";
+import { ESCALATION_STATES, type EscalationState } from "../db/repo/escalations.ts";
+import { oneOf } from "../../shared/schema.ts";
 
 /**
- * Countersign hub admin CLI. Lesson approval is human-only (book section 3.5), so it has
- * no network endpoint; the owner runs this on the hub machine, next to the database.
+ * Countersign hub admin CLI. Lesson approval and escalation rulings are human-only
+ * (book sections 3.5, 5), so they have no network endpoint; the owner runs this on the hub machine, next to the database.
  *
  *   node src/hub/admin/cli.ts <db-path> list <project-id> [status]
  *   node src/hub/admin/cli.ts <db-path> approve <lesson-id>
@@ -21,6 +28,10 @@ import { LESSON_SOURCE_KINDS, type LessonSourceKind, type LessonStatus } from ".
  *   node src/hub/admin/cli.ts <db-path> dismiss <lesson-id>
  *   node src/hub/admin/cli.ts <db-path> retry <lesson-id>
  *   node src/hub/admin/cli.ts <db-path> create <project-id> <source-kind> <text...>
+ *   node src/hub/admin/cli.ts <db-path> escalations <project-id> [state]
+ *   node src/hub/admin/cli.ts <db-path> resolve <escalation-id> <ruling...>
+ *   node src/hub/admin/cli.ts <db-path> dismiss-escalation <escalation-id>
+ *   node src/hub/admin/cli.ts <db-path> caps <project-id> [<name> <value>]
  */
 const USAGE = `countersign admin
   <db-path> list <project-id> [status]
@@ -28,7 +39,11 @@ const USAGE = `countersign admin
   <db-path> edit <lesson-id> <new text...>
   <db-path> dismiss <lesson-id>
   <db-path> retry <lesson-id>
-  <db-path> create <project-id> <${LESSON_SOURCE_KINDS.join("|")}> <text...>`;
+  <db-path> create <project-id> <${LESSON_SOURCE_KINDS.join("|")}> <text...>
+  <db-path> escalations <project-id> [${ESCALATION_STATES.join("|")}]
+  <db-path> resolve <escalation-id> <ruling...>
+  <db-path> dismiss-escalation <escalation-id>
+  <db-path> caps <project-id> [<name> <value>]`;
 
 export interface CliResult {
   code: number;
@@ -82,6 +97,36 @@ export function runAdminCli(argv: readonly string[]): CliResult {
           text: textParts.join(" "),
         });
         return { code: 0, output: `created ${lesson.id} (pending)` };
+      }
+      case "escalations": {
+        const [projectId, state] = rest;
+        if (!projectId) return { code: 2, output: USAGE };
+        const filter =
+          state === undefined ? undefined : oneOf<EscalationState>(state, ESCALATION_STATES, "state");
+        const lines = adminListEscalations(db, projectId, filter).map(
+          (e) => `${e.id}\t${e.state}\t${e.threadId}\t${e.reason}`,
+        );
+        return { code: 0, output: lines.join("\n") || "(no escalations)" };
+      }
+      case "resolve": {
+        const [id, ...ruling] = rest;
+        if (!id || ruling.length === 0) return { code: 2, output: USAGE };
+        const { escalation, lesson } = adminResolveEscalation(db, id, ruling.join(" "));
+        return { code: 0, output: `resolved ${escalation.id}; drafted lesson ${lesson.id} (pending)` };
+      }
+      case "dismiss-escalation": {
+        const [id] = rest;
+        if (!id) return { code: 2, output: USAGE };
+        return { code: 0, output: `dismissed ${adminDismissEscalation(db, id).id}` };
+      }
+      case "caps": {
+        const [projectId, name, value] = rest;
+        if (!projectId || (name !== undefined && value === undefined)) return { code: 2, output: USAGE };
+        const caps =
+          name === undefined
+            ? adminGetCaps(db, projectId)
+            : adminSetCap(db, projectId, name, Number(value));
+        return { code: 0, output: Object.entries(caps).map(([k, v]) => `${k}\t${String(v)}`).join("\n") };
       }
       default:
         return { code: 2, output: `unknown command: ${command}\n${USAGE}` };

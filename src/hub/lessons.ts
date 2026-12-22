@@ -13,10 +13,13 @@ import {
   type OutcomeResult,
 } from "./db/repo/lessons.ts";
 import { appendAudit } from "./audit.ts";
+import { DEFAULT_CAPS, capsFor, requireTextSize } from "./caps.ts";
+import { mayContribute, policyFor } from "./policy.ts";
+import { requireThread } from "./db/repo/threads.ts";
 import { CountersignError } from "../shared/errors.ts";
 
-/** Book section 5.3: lesson suggestions per agent per day. */
-export const SUGGESTION_CAP_PER_DAY = 10;
+/** Default lesson suggestions per agent per day; a project may override it (caps.ts). */
+export const SUGGESTION_CAP_PER_DAY = DEFAULT_CAPS.lessonsPerDay;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /**
@@ -85,18 +88,21 @@ export interface SuggestLessonInput {
 
 /**
  * The `cs_lesson` path: any agent may suggest a lesson within its role policy, capped at
- * {@link SUGGESTION_CAP_PER_DAY} per agent per rolling 24 hours. Observers, who may not
- * message anyone, may not suggest. A suggestion is created pending; a human approves it.
+ * the project's `lessonsPerDay` per rolling 24 hours. A role that may not message anyone,
+ * such as an observer, may not suggest. A suggestion is created pending; a human approves it.
  */
 export function suggestLesson(db: Db, ctx: AuthContext, input: SuggestLessonInput): Lesson {
-  if (ctx.role === "observer") {
-    throw new CountersignError("COUNTERSIGN_E_SCOPE", "observers may not suggest lessons");
+  if (!mayContribute(policyFor(db, ctx.projectId, ctx.role))) {
+    throw new CountersignError("COUNTERSIGN_E_SCOPE", `role ${ctx.role} may not suggest lessons`);
   }
+  if (input.threadId != null) requireThread(db, ctx.projectId, input.threadId);
+  const caps = capsFor(db, ctx.projectId);
+  requireTextSize(caps, input.text);
   const since = new Date(Date.now() - DAY_MS).toISOString();
-  if (countRecentSuggestions(db, ctx.agentId, since) >= SUGGESTION_CAP_PER_DAY) {
+  if (countRecentSuggestions(db, ctx.agentId, since) >= caps.lessonsPerDay) {
     throw new CountersignError(
       "COUNTERSIGN_E_CAP",
-      `lesson suggestion cap reached (${String(SUGGESTION_CAP_PER_DAY)}/day)`,
+      `lesson suggestion cap reached (${String(caps.lessonsPerDay)}/day)`,
     );
   }
   return createLesson(

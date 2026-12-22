@@ -172,7 +172,7 @@ export function listLessons(db: Db, projectId: string, status?: LessonStatus): L
   return rows.map(map);
 }
 
-/** Count an agent's suggestions in the last 24 hours (for the per-day cap). */
+/** Count an agent's suggestions since a given time (for the per-day cap). */
 export function countRecentSuggestions(db: Db, agentId: string, sinceIso: string): number {
   const r = db
     .prepare(

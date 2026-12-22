@@ -6,7 +6,7 @@ import {
 } from "node:http";
 import type { Db } from "../db/open.ts";
 import { authenticate, type AuthContext } from "../auth.ts";
-import { ask, reply, inbox, markMessageRead } from "../messaging.ts";
+import { ask, blocker, broadcast, reply, inbox, markMessageRead } from "../messaging.ts";
 import { SseHub } from "../sse.ts";
 import { requireFields, oneOf } from "../../shared/schema.ts";
 import { CountersignError, isCountersignError } from "../../shared/errors.ts";
@@ -19,6 +19,8 @@ import {
 } from "../lessons.ts";
 import { type LessonStatus } from "../db/repo/lessons.ts";
 import { reportCohortStatus } from "../cohort.ts";
+import { denySettle, escalateAs, listEscalationsAs, type Escalated } from "../escalation.ts";
+import { ESCALATION_STATES, type EscalationState } from "../db/repo/escalations.ts";
 
 const LESSON_STATUSES: readonly LessonStatus[] = [
   "pending",
@@ -38,6 +40,7 @@ function statusFor(code: string): number {
       return 401;
     case "COUNTERSIGN_E_SCOPE":
     case "COUNTERSIGN_E_FORBIDDEN":
+    case "COUNTERSIGN_E_POLICY":
       return 403;
     case "COUNTERSIGN_E_NOTFOUND":
       return 404;
@@ -110,6 +113,16 @@ function str(v: unknown): string {
   return typeof v === "string" ? v : String(v);
 }
 
+/** Tell open dashboards and notifiers. Events carry ids only, never message text. */
+function publishEscalation(sse: SseHub, projectId: string, { escalation, created }: Escalated): void {
+  if (!created) return;
+  sse.publish(projectId, "escalation", {
+    kind: "created",
+    escalationId: escalation.id,
+    threadId: escalation.threadId,
+  });
+}
+
 async function handle(db: Db, sse: SseHub, req: IncomingMessage, res: ServerResponse): Promise<void> {
   const url = new URL(req.url ?? "/", "http://localhost");
   const path = url.pathname;
@@ -151,9 +164,56 @@ async function handle(db: Db, sse: SseHub, req: IncomingMessage, res: ServerResp
       cohortRefs: body["cohortRefs"],
       gateReport: body["gateReport"],
     });
+    if ("escalation" in result) {
+      publishEscalation(sse, ctx.projectId, result);
+      sendJson(res, 409, {
+        error: result.message,
+        code: "COUNTERSIGN_E_ESCALATED",
+        escalationId: result.escalation.id,
+      });
+      return;
+    }
     sse.publish(ctx.projectId, "message", { kind: "reply", threadId: str(body["threadId"]) });
     sendJson(res, 200, result);
     return;
+  }
+
+  if (method === "POST" && (path === "/api/blocker" || path === "/api/broadcast")) {
+    const kind = path === "/api/blocker" ? "blocker" : "broadcast";
+    const body = requireFields(await readJson(req), ["body"], kind);
+    const send = kind === "blocker" ? blocker : broadcast;
+    const result = send(db, ctx, {
+      body: str(body["body"]),
+      subject: body["subject"] === undefined ? undefined : str(body["subject"]),
+      refs: body["refs"],
+      cohortRefs: body["cohortRefs"],
+      gateReport: body["gateReport"],
+    });
+    sse.publish(ctx.projectId, "message", { kind, threadId: result.threadId });
+    sendJson(res, 200, result);
+    return;
+  }
+
+  // Escalations (book section 5). Agents may raise them; only a human settles them.
+  if (method === "POST" && path === "/api/escalations") {
+    const body = requireFields(await readJson(req), ["threadId", "reason"], "escalation");
+    const result = escalateAs(db, ctx, str(body["threadId"]), str(body["reason"]));
+    publishEscalation(sse, ctx.projectId, result);
+    sendJson(res, 200, { escalationId: result.escalation.id, state: result.escalation.state });
+    return;
+  }
+
+  if (method === "GET" && path === "/api/escalations") {
+    const stateParam = url.searchParams.get("state");
+    const state =
+      stateParam === null ? undefined : oneOf<EscalationState>(stateParam, ESCALATION_STATES, "state");
+    sendJson(res, 200, { escalations: listEscalationsAs(db, ctx, state) });
+    return;
+  }
+
+  const settle = /^\/api\/escalations\/([^/]+)\/(resolve|dismiss)$/.exec(path);
+  if (method === "POST" && settle) {
+    denySettle(db, ctx, settle[1]!, settle[2] as "resolve" | "dismiss");
   }
 
   if (method === "GET" && path === "/api/inbox") {

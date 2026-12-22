@@ -61,16 +61,26 @@ function trimExcerpt(excerpt: string, limit: number): { text: string; trimmed: b
 }
 
 /**
- * Run the gate over outgoing text and refs. Returns whether the send is allowed, the
+ * Run the gate over outgoing text, refs and any `extra` strings sent alongside them. Returns whether the send is allowed, the
  * (possibly excerpt-trimmed) payload, and a gate report to store with the message.
  */
-export function runGate(text: string, refs: Ref[] = [], config: GateConfig = {}): GateOutcome {
+export function runGate(
+  text: string,
+  refs: Ref[] = [],
+  config: GateConfig = {},
+  extra: readonly string[] = [],
+): GateOutcome {
   const globs = config.neverShareGlobs ?? DEFAULT_NEVER_SHARE_GLOBS;
   const excerptLimit = config.excerptLineLimit ?? DEFAULT_EXCERPT_LINE_LIMIT;
   const maxBytes = config.maxBytes ?? DEFAULT_MAX_BYTES;
 
-  // Scan the text and everything the refs would carry (notes + excerpts) for secrets.
-  const scanTarget = [text, ...refs.map((r) => `${r.note ?? ""}\n${r.excerpt ?? ""}`)].join("\n");
+  // Scan everything that would leave the machine: the text, each ref's path, commit, note
+  // and excerpt, and any other strings the caller sends (subject, Cohort ids).
+  const scanTarget = [
+    text,
+    ...extra,
+    ...refs.map((r) => [r.path, r.commit ?? "", r.note ?? "", r.excerpt ?? ""].join("\n")),
+  ].join("\n");
   const secrets = scanSecrets(scanTarget);
 
   const blockedPaths = refs.filter((r) => matchesNeverShare(r.path, globs)).map((r) => r.path);

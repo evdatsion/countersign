@@ -67,6 +67,8 @@ test("cs_* tools expose the expected names and map to hub actions", async () => 
     assert.deepEqual(engTools.map((t) => t.name), [
       "cs_ask",
       "cs_reply",
+      "cs_blocker",
+      "cs_broadcast",
       "cs_inbox",
       "cs_context",
       "cs_why",
@@ -131,7 +133,16 @@ test("MCP server: handshake, tools/list, and tools/call cs_inbox", async () => {
 
     const list = await d.rpc("tools/list", {});
     const names = (list.result as { tools: { name: string }[] }).tools.map((t) => t.name);
-    assert.deepEqual(names, ["cs_ask", "cs_reply", "cs_inbox", "cs_context", "cs_why", "cs_lesson"]);
+    assert.deepEqual(names, [
+      "cs_ask",
+      "cs_reply",
+      "cs_blocker",
+      "cs_broadcast",
+      "cs_inbox",
+      "cs_context",
+      "cs_why",
+      "cs_lesson",
+    ]);
 
     const call = await d.rpc("tools/call", { name: "cs_inbox", arguments: {} });
     const content = (call.result as { content: { text: string }[] }).content;
