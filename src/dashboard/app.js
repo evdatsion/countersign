@@ -589,7 +589,7 @@ function lessonCard(base, projectId, l, isLead) {
       l.threadId ? h("span", {}, " · ", h("a", { href: `#/p/${encodeURIComponent(projectId)}/threads/${encodeURIComponent(l.threadId)}` }, "Read the thread")) : null),
     h("p", { class: "body" }, l.text),
   );
-  if (l.outcomeDetail) card.append(h("p", { class: "meta" }, `Cohort said: ${l.outcomeDetail}`));
+  if (l.outcomeDetail) card.append(h("p", { class: "meta" }, `What happened: ${l.outcomeDetail}`));
   if (!isLead) return card;
   const err = errorSlot();
   const url = `${base}/lessons/${encodeURIComponent(l.id)}`;
