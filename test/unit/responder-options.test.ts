@@ -22,6 +22,8 @@ test("the model is read-only and can't read the connector's folder or never-shar
   const o = sdkOptions({ apiKey: "k" }, { ...input, neverShare: ["internal/**"] }, {});
   assert.equal(o.permissionMode, "plan");
   assert.equal(o.permissionPrompts, "none");
+  assert.deepEqual(o.tools, ["Read", "Grep", "Glob"]);
+  assert.equal(o.strictMcpConfig, true);
   assert.ok(["Write", "Edit", "Bash"].every((tool) => o.disallowedTools.includes(tool)));
   assert.deepEqual(o.settings.permissions.deny, ["Read(.countersign/**)", "Read(internal/**)"]);
   assert.ok(sdkOptions({ apiKey: "k" }, input, {}).settings.permissions.deny.includes("Read(.env*)"));

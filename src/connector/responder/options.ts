@@ -11,6 +11,9 @@ export interface SdkModelConfig {
   maxTurns?: number;
 }
 
+/** All it needs: looking through the checkout. Web tools could carry code to a site a question names. */
+const TOOLS = ["Read", "Grep", "Glob"];
+
 /** Tools that could change the checkout or run commands; denied for defence in depth. */
 const DENIED_TOOLS = ["Write", "Edit", "MultiEdit", "NotebookEdit", "Bash", "KillShell"];
 
@@ -30,6 +33,8 @@ export function sdkOptions(config: SdkModelConfig, input: ModelRunInput, env: No
     cwd: input.cwd,
     permissionMode: "plan" as const,
     permissionPrompts: "none" as const,
+    tools: TOOLS,
+    strictMcpConfig: true, // and no MCP servers, whatever the project or machine configures
     disallowedTools: DENIED_TOOLS,
     // A question comes from another machine; it must not be able to have these files quoted.
     settings: { permissions: { deny: hidden.map((glob) => `Read(${glob})`) } },
