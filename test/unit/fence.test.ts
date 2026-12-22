@@ -26,5 +26,5 @@ test("attribute values with quotes or newlines cannot break out", () => {
   const out = fenceMessage({ ...meta, from: 'a"\n b' }, "x");
   const openLine = out.split("\n")[1];
   assert.ok(openLine!.startsWith("<<<COUNTERSIGN_MESSAGE token="));
-  assert.ok(!openLine!.includes('a"'));
+  assert.ok(openLine!.includes(` from="a'  b" role="engineer" `), openLine);
 });
