@@ -17,6 +17,8 @@ import {
   type LessonStatus,
 } from "../db/repo/lessons.ts";
 import { resolveEscalation, dismissEscalation } from "../escalation.ts";
+import { approveDraft, discardDraft } from "../drafts.ts";
+import { listDrafts, getDraft, type Draft, type DraftState } from "../db/repo/drafts.ts";
 import { capsFor, setCap, DEFAULT_CAPS, type Caps } from "../caps.ts";
 import { policyFor } from "../policy.ts";
 import { DEFAULT_ROLES, ADMIN_OPERATOR, HUMAN_SENDER_ROLE, type AgentKind, type HumanRole, type RolePolicy } from "../roles.ts";
@@ -61,7 +63,7 @@ export function requireLead(db: Db, userId: string, projectId: string, action: s
 export interface Overview {
   project: { id: string; name: string; cohortRequired: boolean };
   you: Membership;
-  needsYou: { openEscalations: number; pendingLessons: number; failedLessons: number };
+  needsYou: { openEscalations: number; pendingLessons: number; failedLessons: number; pendingDrafts: number };
   liveThreads: number;
 }
 
@@ -84,6 +86,7 @@ export function overview(db: Db, userId: string, projectId: string): Overview {
       ),
       pendingLessons: count(db, "SELECT count(*) AS n FROM lessons WHERE project_id = ? AND status = 'pending'", projectId),
       failedLessons: count(db, "SELECT count(*) AS n FROM lessons WHERE project_id = ? AND status = 'failed'", projectId),
+      pendingDrafts: count(db, "SELECT count(*) AS n FROM drafts WHERE project_id = ? AND state = 'pending'", projectId),
     },
     liveThreads: count(
       db,
@@ -298,6 +301,12 @@ export function lessons(db: Db, userId: string, projectId: string, status?: Less
   return listLessons(db, projectId, status);
 }
 
+/** Held answer drafts for the project (book section 5.2). Any member may read them. */
+export function drafts(db: Db, userId: string, projectId: string, state?: DraftState): Draft[] {
+  requireMember(db, userId, projectId);
+  return listDrafts(db, projectId, state);
+}
+
 export interface AuditView {
   seq: number;
   actor: string;
@@ -453,6 +462,26 @@ export function dismiss(db: Db, userId: string, projectId: string, id: string): 
   const lead = requireLead(db, userId, projectId, "escalation.dismiss", id);
   escalationInProject(db, projectId, id);
   return dismissEscalation(db, id, lead.memberId);
+}
+
+function draftInProject(db: Db, projectId: string, id: string): Draft {
+  const d = getDraft(db, id);
+  if (d.projectId !== projectId) throw new CountersignError("COUNTERSIGN_E_NOTFOUND", "draft not found");
+  return d;
+}
+
+/** A lead approves a held draft: the answer is delivered and a pending lesson is drafted. */
+export function approveDraftAction(db: Db, userId: string, projectId: string, id: string): { draft: Draft; lesson: Lesson } {
+  const lead = requireLead(db, userId, projectId, "draft.approve", id);
+  draftInProject(db, projectId, id);
+  return approveDraft(db, id, lead.memberId);
+}
+
+/** A lead discards a held draft. */
+export function discardDraftAction(db: Db, userId: string, projectId: string, id: string): Draft {
+  const lead = requireLead(db, userId, projectId, "draft.discard", id);
+  draftInProject(db, projectId, id);
+  return discardDraft(db, id, lead.memberId);
 }
 
 export type LessonAction = "approve" | "edit" | "dismiss" | "retry";

@@ -6,7 +6,7 @@ import { rmSync } from "node:fs";
 import { openDb } from "../../src/hub/db/open.ts";
 
 // After migration 0002, `decision_drafts` is replaced by `lessons`; 0003 adds caps and indexes;
-// 0004 adds dashboard logins, invites and sessions.
+// 0004 adds dashboard logins, invites and sessions; 0005 adds held answer drafts.
 const TABLES = [
   "projects",
   "members",
@@ -22,6 +22,7 @@ const TABLES = [
   "users",
   "invites",
   "sessions",
+  "drafts",
 ];
 const DROPPED_TABLES = ["decision_drafts"];
 
@@ -30,7 +31,7 @@ test("openDb migrates an empty database and creates every table", () => {
   const version = db.prepare("SELECT max(version) AS v FROM schema_version").get() as {
     v: number;
   };
-  assert.equal(version.v, 4);
+  assert.equal(version.v, 5);
   const names = new Set(
     (
       db.prepare("SELECT name FROM sqlite_master WHERE type='table'").all() as {
@@ -50,7 +51,7 @@ test("migrations are idempotent across a reopen", () => {
     db1.close();
     const db2 = openDb(path);
     const rows = db2.prepare("SELECT count(*) AS c FROM schema_version").get() as { c: number };
-    assert.equal(rows.c, 4); // migrations 0001-0004 each recorded exactly once
+    assert.equal(rows.c, 5); // migrations 0001-0005 each recorded exactly once
     db2.close();
   } finally {
     for (const suffix of ["", "-wal", "-shm"]) rmSync(path + suffix, { force: true });

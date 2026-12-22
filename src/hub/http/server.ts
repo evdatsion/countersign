@@ -21,6 +21,7 @@ import {
 import { LESSON_STATUSES, type LessonStatus } from "../db/repo/lessons.ts";
 import { reportCohortStatus } from "../cohort.ts";
 import { denySettle, escalateAs, listEscalationsAs, type Escalated } from "../escalation.ts";
+import { createDraftAs } from "../drafts.ts";
 import { ESCALATION_STATES, type EscalationState } from "../db/repo/escalations.ts";
 
 /** Tell open dashboards and notifiers. Events carry ids only, never message text. */
@@ -130,6 +131,23 @@ async function handle(db: Db, sse: SseHub, req: IncomingMessage, res: ServerResp
   const settle = /^\/api\/escalations\/([^/]+)\/(resolve|dismiss)$/.exec(path);
   if (method === "POST" && settle) {
     denySettle(db, ctx, settle[1]!, settle[2] as "resolve" | "dismiss");
+  }
+
+  // Held answer drafts (book section 5.2): the head responder proposes; a lead approves in
+  // the dashboard. Creation is a lead agent token only.
+  if (method === "POST" && path === "/api/drafts") {
+    const body = requireFields(await readJson(req), ["threadId", "answer", "confidence"], "draft");
+    const draft = createDraftAs(db, ctx, {
+      threadId: str(body["threadId"]),
+      answer: str(body["answer"]),
+      refs: body["refs"],
+      cohortRefs: body["cohortRefs"],
+      confidence: Number(body["confidence"]),
+      gateReport: body["gateReport"],
+    });
+    sse.publish(ctx.projectId, "draft", { kind: "created", draftId: draft.id, threadId: draft.threadId });
+    sendJson(res, 200, { draftId: draft.id, state: draft.state });
+    return;
   }
 
   if (method === "GET" && path === "/api/inbox") {

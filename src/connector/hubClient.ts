@@ -117,6 +117,30 @@ export class HubClient {
     return this.#send("GET", `/api/escalations${state ? `?state=${encodeURIComponent(state)}` : ""}`);
   }
 
+  /** Hand a thread to a human (used by the head responder when policy says escalate). */
+  escalate(threadId: string, reason: string): Promise<unknown> {
+    return this.#send("POST", "/api/escalations", { threadId, reason });
+  }
+
+  /** Store a held answer draft for the lead's approval (head responder, lead token). */
+  createDraft(args: {
+    threadId: string;
+    answer: string;
+    refs?: unknown;
+    cohortRefs?: unknown;
+    confidence: number;
+    gateReport?: unknown;
+  }): Promise<unknown> {
+    return this.#send("POST", "/api/drafts", {
+      threadId: args.threadId,
+      answer: args.answer,
+      refs: args.refs,
+      cohortRefs: args.cohortRefs,
+      confidence: args.confidence,
+      gateReport: args.gateReport,
+    });
+  }
+
   /**
    * Follow the project's server-sent events, calling `onEvent` with each event name, until
    * the stream ends or `signal` aborts. Rejects on a non-2xx response.
