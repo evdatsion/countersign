@@ -6,7 +6,7 @@ import { buildCohortBrief } from "../cohort/brief.ts";
 import { CONNECTOR_DIR } from "../config.ts";
 import { proposerFromEnv } from "../lessons/start.ts";
 import { Budget, DEFAULT_BUDGET } from "./budget.ts";
-import { chooseBackend, loadApiKey, type KeychainBackend } from "./keychain.ts";
+import { chooseBackend, loadApiKey, type KeychainBackend } from "../keychain.ts";
 import { SdkResponderModel } from "./sdk.ts";
 import { runResponder, type ResponderDeps } from "./runner.ts";
 

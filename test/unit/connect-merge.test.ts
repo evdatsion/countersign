@@ -5,6 +5,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { checkHubUrl, loadConfig } from "../../src/connector/config.ts";
+import type { KeychainBackend } from "../../src/connector/keychain.ts";
 import { connect, disconnect } from "../../src/connector/connect.ts";
 
 const SETTINGS = ".claude/settings.local.json";
@@ -134,4 +135,39 @@ test("the token is never sent over plain HTTP, except to this machine", () => {
   for (const bad of ["http://hub.example.com", "http://127.0.0.1.example.com", "ftp://localhost", "hub.example.com", "https://a:b@hub.example.com"]) {
     assert.throws(() => checkHubUrl(bad), { code: "COUNTERSIGN_E_CONFIG" }, bad);
   }
+});
+
+/** A keychain in memory; `quiet` accepts a secret and loses it, like a locked keyring service. */
+function memoryKeychain(quiet = false): KeychainBackend & { value?: string } {
+  return {
+    name: "memory",
+    available: () => true,
+    store(secret) {
+      if (!quiet) this.value = secret;
+    },
+    load() {
+      return this.value;
+    },
+    remove() {
+      this.value = undefined;
+    },
+  };
+}
+
+test("the token goes into the keychain, not a file, and disconnect removes it", (t) => {
+  const p = project(t);
+  const keychain = memoryKeychain();
+  p.connect(); // first in a file, as on a machine without a keychain
+  p.connect({ tokenStore: keychain });
+  assert.equal(existsSync(join(p.dir, ".countersign", "token")), false);
+  assert.equal(loadConfig(p.dir, () => keychain).token, "cs_tok");
+  assert.throws(() => loadConfig(p.dir, () => memoryKeychain()), /keychain did not give the hub token/);
+  disconnect(p.dir, keychain);
+  assert.equal(keychain.value, undefined);
+});
+
+test("a keychain that loses the token falls back to the file", (t) => {
+  const p = project(t);
+  p.connect({ tokenStore: memoryKeychain(true) });
+  assert.equal(loadConfig(p.dir, () => undefined).token, "cs_tok");
 });

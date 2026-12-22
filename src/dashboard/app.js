@@ -750,9 +750,10 @@ function cohortList(cohortRefs) {
 /** @param {unknown} report */
 function gateNote(report) {
   if (!report || typeof report !== "object") return null;
-  const findings = /** @type {Record<string, unknown>} */ (report)["findings"];
-  if (!Array.isArray(findings) || findings.length === 0) return null;
-  return h("p", { class: "meta" }, `Privacy check: ${String(findings.length)} item(s) were removed or shortened before sending.`);
+  // A message with a secret or a private path is never sent, so shortening is all there is to report.
+  const trimmed = /** @type {Record<string, unknown>} */ (report)["trimmedExcerpts"];
+  if (!Array.isArray(trimmed) || trimmed.length === 0) return null;
+  return h("p", { class: "meta" }, `Privacy check: long code from ${trimmed.join(", ")} was shortened before sending.`);
 }
 
 /** @param {string} base @param {string} projectId @param {string} threadId @param {boolean} isLead */

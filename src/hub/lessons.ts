@@ -143,5 +143,6 @@ export function recordOutcomeAs(
 ): Lesson {
   requireLead(ctx);
   inProject(db, ctx, id);
+  if (detail !== null) requireTextSize(capsFor(db, ctx.projectId), detail);
   return recordOutcome(db, id, claimToken, result, detail, ctx.agentId);
 }

@@ -83,3 +83,12 @@ export function readJson(req: IncomingMessage): Promise<Record<string, unknown>>
 export function str(v: unknown): string {
   return typeof v === "string" ? v : String(v);
 }
+
+/** Whether an access check still passes. */
+export function holds(check: () => unknown): boolean {
+  try {
+    return Boolean(check());
+  } catch {
+    return false;
+  }
+}

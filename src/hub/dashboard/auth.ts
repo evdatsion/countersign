@@ -229,7 +229,7 @@ export interface Session {
 }
 
 /** Resolve a session cookie. Expired or idle sessions are deleted and return undefined. */
-export function sessionFor(db: Db, sessionId: string): Session | undefined {
+export function sessionFor(db: Db, sessionId: string, touch = true): Session | undefined {
   const idHash = hashToken(sessionId);
   const row = db
     .prepare(
@@ -245,7 +245,7 @@ export function sessionFor(db: Db, sessionId: string): Session | undefined {
     db.prepare("DELETE FROM sessions WHERE id_hash = ?").run(idHash);
     return undefined;
   }
-  db.prepare("UPDATE sessions SET last_seen_at = ? WHERE id_hash = ?").run(nowIso(), idHash);
+  if (touch) db.prepare("UPDATE sessions SET last_seen_at = ? WHERE id_hash = ?").run(nowIso(), idHash);
   return { userId: row.user_id, login: row.login, csrf: row.csrf_token };
 }
 
