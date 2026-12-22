@@ -5,6 +5,7 @@ import { createServer as createHttpsServer } from "node:https";
 import { parseArgs } from "node:util";
 import { openDb } from "./db/open.ts";
 import { createHubServer } from "./http/server.ts";
+import { startRetention } from "./retention.ts";
 
 /**
  * Start the hub (book section 3.1). It binds 127.0.0.1 unless told otherwise. Give a
@@ -51,6 +52,7 @@ export function parseServeArgs(argv: readonly string[]): ServeOptions {
 /** Open the database and listen. Prints the address once the hub is up. */
 export function serve(opts: ServeOptions): Server {
   const db = openDb(opts.db);
+  const stopRetention = startRetention(db, (m) => process.stdout.write(`${m}\n`));
   const { server: plain } = createHubServer(db);
   const server =
     opts.tlsCert !== undefined && opts.tlsKey !== undefined
@@ -63,6 +65,10 @@ export function serve(opts: ServeOptions): Server {
     const scheme = server === plain ? "http" : "https";
     const { port } = server.address() as AddressInfo;
     process.stdout.write(`countersign hub listening on ${scheme}://${opts.host}:${String(port)}\n`);
+  });
+  server.once("close", () => {
+    stopRetention();
+    db.close();
   });
   return server;
 }

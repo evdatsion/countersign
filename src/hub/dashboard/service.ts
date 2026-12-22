@@ -23,6 +23,7 @@ import { listDoneReports, doneReportsInThread, type DoneReport } from "../db/rep
 import type { DoneStatus } from "../../shared/donecheck.ts";
 import { capsFor, setCap, DEFAULT_CAPS, type Caps } from "../caps.ts";
 import { policyFor } from "../policy.ts";
+import { deleteThread, exportThread, retentionDays, setRetention, type ThreadExport } from "../retention.ts";
 import { DEFAULT_ROLES, ADMIN_OPERATOR, HUMAN_SENDER_ROLE, type AgentKind, type HumanRole, type RolePolicy } from "../roles.ts";
 import { createInvite, membershipsOf, type Invite, type Membership } from "./auth.ts";
 import { CountersignError } from "../../shared/errors.ts";
@@ -357,6 +358,7 @@ export interface SettingsView {
   name: string;
   cohortRequired: boolean;
   caps: Caps;
+  retentionDays: number | null;
   defaultCaps: Caps;
   roles: { name: string; policy: RolePolicy | undefined }[];
 }
@@ -369,6 +371,7 @@ export function settings(db: Db, userId: string, projectId: string): SettingsVie
     name: project.name,
     cohortRequired: project.cohortRequired,
     caps: capsFor(db, projectId),
+    retentionDays: retentionDays(db, projectId),
     defaultCaps: { ...DEFAULT_CAPS },
     roles: roleNames(db, projectId).map((name) => ({ name, policy: policyFor(db, projectId, name) })),
   };
@@ -528,6 +531,21 @@ export function lessonAction(
 export function changeCap(db: Db, userId: string, projectId: string, name: string, value: number): Caps {
   const lead = requireLead(db, userId, projectId, "project.cap", projectId);
   return setCap(db, projectId, name, value, lead.memberId);
+}
+
+export function changeRetention(db: Db, userId: string, projectId: string, days: number | null): number | null {
+  const lead = requireLead(db, userId, projectId, "project.retention", projectId);
+  return setRetention(db, projectId, days, lead.memberId);
+}
+
+/** Any member may export a thread: they can already read all of it. */
+export function exportThreadAction(db: Db, userId: string, projectId: string, threadId: string): ThreadExport {
+  return exportThread(db, projectId, threadId, requireMember(db, userId, projectId).memberId);
+}
+
+export function deleteThreadAction(db: Db, userId: string, projectId: string, threadId: string): void {
+  const lead = requireLead(db, userId, projectId, "thread.delete", threadId);
+  deleteThread(db, projectId, threadId, lead.memberId);
 }
 
 export function setCohortRequired(db: Db, userId: string, projectId: string, required: boolean): boolean {
