@@ -11,6 +11,7 @@ import {
   adminDismissEscalation,
   adminGetCaps,
   adminSetCap,
+  adminSetRetention,
   adminCreateProject,
   adminAddMember,
   adminInvite,
@@ -36,6 +37,7 @@ import { HUMAN_ROLES } from "../dashboard/service.ts";
  *   countersign admin <db-path> resolve <escalation-id> <ruling...>
  *   countersign admin <db-path> dismiss-escalation <escalation-id>
  *   countersign admin <db-path> caps <project-id> [<name> <value>]
+ *   countersign admin <db-path> retention <project-id> <days|forever>
  *   countersign admin <db-path> create-project <name...>
  *   countersign admin <db-path> add-member <project-id> <lead|engineer|observer> <name...>
  *   countersign admin <db-path> invite <member-id>
@@ -54,6 +56,7 @@ const USAGE = `countersign admin
   <db-path> resolve <escalation-id> <ruling...>
   <db-path> dismiss-escalation <escalation-id>
   <db-path> caps <project-id> [<name> <value>]
+  <db-path> retention <project-id> <days|forever>
   <db-path> create-project <name...>
   <db-path> add-member <project-id> <lead|engineer|observer> <name...>
   <db-path> invite <member-id>`;
@@ -144,6 +147,12 @@ export function runAdminCli(argv: readonly string[]): CliResult {
             ? adminGetCaps(db, projectId)
             : adminSetCap(db, projectId, name, Number(value));
         return { code: 0, output: Object.entries(caps).map(([k, v]) => `${k}\t${String(v)}`).join("\n") };
+      }
+      case "retention": {
+        const [projectId, days] = rest;
+        if (!projectId || !days) return { code: 2, output: USAGE };
+        const set = adminSetRetention(db, projectId, days === "forever" ? null : Number(days));
+        return { code: 0, output: set === null ? "threads are kept until deleted" : `threads are kept for ${String(set)} day(s) after their last message` };
       }
       case "create-project": {
         if (rest.length === 0) return { code: 2, output: USAGE };

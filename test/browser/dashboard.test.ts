@@ -180,9 +180,24 @@ test("full loop: invite, live escalation, ruling, lesson approval, tokens, audit
   await page.getByLabel("Messages per agent per hour").fill("20");
   await page.getByRole("button", { name: "Save: Messages per agent per hour" }).click();
   await page.getByText("Limit saved.").waitFor({ state: "attached" });
+  await page.getByLabel("Days to keep a thread after its last message").fill("90");
+  await page.getByRole("button", { name: "Save keeping time" }).click();
+  await page.getByText("Keeping time saved.").waitFor({ state: "attached" });
   await expectAccessible(page, "settings");
 
-  // 8. Log out.
+  // 8. Export a thread, then delete it.
+  await agent(hub.engAgent.token, "/api/ask", { toRole: "lead", subject: "Short lived", body: "Delete me",
+    gateReport: { ok: true, trimmedExcerpts: ["src/long.ts"] } });
+  await page.getByRole("link", { name: "Threads" }).click();
+  await page.getByRole("link", { name: "Short lived" }).click();
+  await page.getByText("long code from src/long.ts was shortened").waitFor();
+  const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Export this thread" }).click()]);
+  assert.match(download.suggestedFilename(), /^thr-.+\.json$/);
+  await page.getByRole("button", { name: "Delete this thread" }).click();
+  await page.getByRole("link", { name: "Database choice" }).waitFor();
+  assert.equal(await page.getByRole("link", { name: "Short lived" }).count(), 0);
+
+  // 9. Log out.
   await page.getByRole("button", { name: "Log out" }).click();
   await page.getByRole("heading", { name: "Log in" }).waitFor();
   await expectAccessible(page, "login");

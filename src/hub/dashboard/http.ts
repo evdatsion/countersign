@@ -307,6 +307,19 @@ export async function handleDashboard(
     sse.publish(projectId, "lesson", { kind: action, lessonId: result.id });
     return sendJson(res, 200, { lesson: result });
   }
+  const thread = /^threads\/([^/]+)\/(export|delete)$/.exec(rest);
+  if (thread) {
+    const id = thread[1]!;
+    if (thread[2] === "export") return sendJson(res, 200, svc.exportThreadAction(db, userId, projectId, id));
+    svc.deleteThreadAction(db, userId, projectId, id);
+    sse.publish(projectId, "message", { kind: "deleted", threadId: id });
+    return sendJson(res, 200, { deleted: true });
+  }
+  if (rest === "settings/retention") {
+    requireFields(body, ["days"], "retention");
+    const days = body["days"] === "forever" ? null : Number(body["days"]);
+    return sendJson(res, 200, { retentionDays: svc.changeRetention(db, userId, projectId, days) });
+  }
   if (rest === "settings/caps") {
     requireFields(body, ["name", "value"], "cap");
     return sendJson(res, 200, { caps: svc.changeCap(db, userId, projectId, str(body["name"]), Number(body["value"])) });

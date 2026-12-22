@@ -1,3 +1,4 @@
+import { setRetention } from "./retention.ts";
 import type { Db } from "./db/open.ts";
 import {
   createLesson,
@@ -99,6 +100,11 @@ export function adminResolveEscalation(
 /** Close an escalation without a ruling. */
 export function adminDismissEscalation(db: Db, id: string): Escalation {
   return dismissEscalation(db, id, ADMIN_OPERATOR);
+}
+
+/** How many days threads are kept after their last message; null keeps them. */
+export function adminSetRetention(db: Db, projectId: string, days: number | null): number | null {
+  return setRetention(db, projectId, days, ADMIN_OPERATOR);
 }
 
 export function adminGetCaps(db: Db, projectId: string): Caps {

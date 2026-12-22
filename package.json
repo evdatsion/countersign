@@ -42,7 +42,8 @@
     "check": "npm run typecheck && npm run lint && npm run test && npm run test:browser",
     "test:browser": "node --test --test-concurrency=1 \"test/browser/**/*.test.ts\"",
     "build": "node -e \"fs.rmSync('dist',{recursive:true,force:true})\" && tsc -p tsconfig.build.json && node -e \"fs.cpSync('src/hub/db/migrations','dist/hub/db/migrations',{recursive:true});fs.cpSync('src/dashboard','dist/dashboard',{recursive:true})\"",
-    "prepack": "npm run build"
+    "prepack": "npm run build",
+    "sbom": "npm sbom --omit=dev --sbom-format=cyclonedx"
   },
   "dependencies": {
     "@anthropic-ai/claude-agent-sdk": "^0.3.355",

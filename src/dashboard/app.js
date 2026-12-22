@@ -778,7 +778,37 @@ async function renderThread(base, projectId, threadId, isLead) {
         gateNote(m.gateReport)),
     );
   }
-  main.append(list);
+  main.append(list, threadActions(base, projectId, view.thread, isLead));
+}
+
+/** @param {string} base @param {string} projectId @param {any} t @param {boolean} isLead */
+function threadActions(base, projectId, t, isLead) {
+  const err = errorSlot();
+  const url = `${base}/threads/${encodeURIComponent(t.id)}`;
+  const save = /** @type {HTMLButtonElement} */ (h("button", { type: "button", class: "secondary" }, "Export this thread"));
+  save.addEventListener("click", () =>
+    act(save, err, async () => {
+      const file = new Blob([JSON.stringify(await api(`${url}/export`, {}), null, 2)], { type: "application/json" });
+      const link = /** @type {HTMLAnchorElement} */ (h("a", { href: URL.createObjectURL(file), download: `${t.id}.json` }));
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+      announce("Thread exported.");
+    }),
+  );
+  const row = h("div", { class: "row" }, save);
+  if (isLead) {
+    const remove = /** @type {HTMLButtonElement} */ (h("button", { type: "button", class: "secondary" }, "Delete this thread"));
+    remove.addEventListener("click", () =>
+      act(remove, err, async () => {
+        if (!confirm("Delete this thread for good, with its messages, reports and lesson drafts? Lessons already in Cohort stay there.")) return;
+        await api(`${url}/delete`, {});
+        announce("Thread deleted.");
+        location.hash = `#/p/${encodeURIComponent(projectId)}/threads`;
+      }),
+    );
+    row.append(remove);
+  }
+  return h("div", {}, err, row);
 }
 
 /** @param {string} base @param {boolean} isLead */
@@ -943,6 +973,10 @@ const ACTION_WORDS = {
   "lesson.retry": "retried a lesson",
   "project.cap": "changed a limit",
   "project.cohort_required": "changed the team memory setting",
+  "project.retention": "changed how long threads are kept",
+  "thread.export": "exported a thread",
+  "thread.delete": "deleted a thread",
+  "thread.expire": "deleted a thread past its keeping time",
 };
 
 /** @param {string} action */
@@ -1006,6 +1040,25 @@ async function renderSettings(base, isLead) {
     h("p", { class: "hint" }, "When on, a session without Cohort is told to stop and set it up."),
     cohortErr,
     save,
+  );
+
+  main.append(h("h2", {}, "Keeping threads"));
+  const days = /** @type {HTMLInputElement} */ (h("input", { type: "number", min: "1", max: "3650", step: "1", disabled: !isLead }));
+  if (view.retentionDays !== null) days.value = String(view.retentionDays);
+  const daysErr = errorSlot();
+  const saveDays = /** @type {HTMLButtonElement} */ (h("button", { type: "button", class: "secondary", disabled: !isLead }, "Save keeping time"));
+  saveDays.addEventListener("click", () =>
+    act(saveDays, daysErr, async () => {
+      if (days.value !== "" && !confirm(`Threads will be deleted for good ${days.value} day(s) after their last message. Continue?`)) return;
+      await api(`${base}/settings/retention`, { days: days.value === "" ? "forever" : Number(days.value) });
+      announce("Keeping time saved.");
+    }),
+  );
+  main.append(
+    h("div", { class: "row" },
+      field("Days to keep a thread after its last message", days, "Leave empty to keep threads until someone deletes them. Threads that still need a person are never deleted automatically."),
+      saveDays),
+    daysErr,
   );
 
   main.append(h("h2", {}, "Limits"));
