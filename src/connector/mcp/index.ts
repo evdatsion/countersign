@@ -4,6 +4,7 @@ import { HubClient, type HubClientConfig } from "../hubClient.ts";
 import { buildTools } from "../tools.ts";
 import { loadConfig } from "../config.ts";
 import { cohortFromEnv } from "../hooks/run.ts";
+import { ensureBaseline } from "../donecheck/baseline.ts";
 import { runMcpServer } from "./server.ts";
 
 /**
@@ -30,8 +31,13 @@ export function startFromEnv(
   env: NodeJS.ProcessEnv = process.env,
 ): void {
   const toolTimeoutMs = Number(env["MCP_TOOL_TIMEOUT"]) || undefined;
+  try {
+    ensureBaseline(cwd); // in case the SessionStart hook did not run
+  } catch {
+    // Without a baseline the done-check says so; messaging still works.
+  }
   runMcpServer(
-    buildTools(new HubClient(resolveConfig(cwd, env)), cohortFromEnv(env), { toolTimeoutMs }),
+    buildTools(new HubClient(resolveConfig(cwd, env)), cohortFromEnv(env), { toolTimeoutMs, projectDir: cwd }),
     input,
     output,
   );

@@ -2,6 +2,7 @@ import { fileURLToPath } from "node:url";
 import { HubClient } from "../hubClient.ts";
 import { CohortClient } from "../cohort/client.ts";
 import { loadConfig } from "../config.ts";
+import { ensureBaseline } from "../donecheck/baseline.ts";
 import { handleSessionStart, handleUserPromptSubmit, handleStop } from "./handlers.ts";
 
 /**
@@ -59,6 +60,11 @@ export async function runHook(input: HookInput, env: NodeJS.ProcessEnv): Promise
   const hub = new HubClient({ baseUrl: config.hubUrl, token: config.token });
 
   if (event === "SessionStart") {
+    try {
+      ensureBaseline(cwd); // where this work began, for the done-check
+    } catch {
+      // Delivery matters more than the baseline.
+    }
     const out = await handleSessionStart(hub, cohortFromEnv(env));
     return JSON.stringify({ hookSpecificOutput: { hookEventName: event, additionalContext: out.additionalContext } });
   }

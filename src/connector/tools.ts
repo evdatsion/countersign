@@ -3,12 +3,34 @@ import type { CohortClient } from "./cohort/client.ts";
 import { fenceTeamMemory } from "../shared/fence.ts";
 import { clampWaitMs, waitForAnswer, DEFAULT_TOOL_TIMEOUT_MS } from "./ask.ts";
 import { runGate, type GateConfig, type Ref } from "./gate/gate.ts";
+import { DEFAULT_NEVER_SHARE_GLOBS, matchesNeverShare } from "./gate/globs.ts";
+import { runDoneCheck, type DoneClaims } from "./donecheck/check.ts";
+import { resetBaseline } from "./donecheck/baseline.ts";
+import { MAX_REPORT_BYTES, type DoneStatus } from "../shared/donecheck.ts";
 
 export interface ToolOptions {
   /** The MCP tool timeout (ms) a blocking cs_ask must finish inside. */
   toolTimeoutMs?: number;
   /** Privacy-gate configuration (never-share globs, caps, confirm-before-send). */
   gate?: GateConfig;
+  /** The project whose work `cs_report_done` checks. Defaults to the current directory. */
+  projectDir?: string;
+}
+
+/** Leave this much of the tool timeout for everything in a done report except the tests. */
+const DONE_CHECK_GUARD_MS = 60_000;
+
+function parseClaims(a: Record<string, unknown>): DoneClaims {
+  const tests = Array.isArray(a["tests"]) ? a["tests"] : [];
+  return {
+    summary: str(a["summary"]),
+    done: strArray(a["done"]),
+    notDone: strArray(a["not_done"]),
+    tests: tests
+      .filter((t): t is Record<string, unknown> => typeof t === "object" && t !== null)
+      .map((t) => ({ command: str(t["command"]), result: str(t["result"]) })),
+    filesChanged: strArray(a["files_changed"]),
+  };
 }
 
 /** Parse loosely-typed MCP ref input into gate Refs. */
@@ -64,7 +86,7 @@ function strArray(v: unknown): string[] {
  * Build the `cs_*` tools the connector exposes to the local agent (book section 6.1).
  * Messaging tools map to hub endpoints; `cs_context` and `cs_why` read the team memory
  * through the optional Cohort client and degrade to a plain note when it is absent
- * (book section 3.5). The done report arrives with the done-check phase.
+ * (book section 3.5). `cs_report_done` runs the done-check on this machine before reporting.
  */
 export function buildTools(client: HubClient, cohort?: CohortClient, opts: ToolOptions = {}): McpTool[] {
   const memoryUnavailable = (): string =>
@@ -183,6 +205,68 @@ export function buildTools(client: HubClient, cohort?: CohortClient, opts: ToolO
           cohortRefs: a["cohort_refs"],
           gateReport: gate.report,
         });
+      },
+    },
+    {
+      name: "cs_report_done",
+      description:
+        "Report finished work to the lead. Your changes are compared with git and the project's tests are " +
+        "re-run first; the report is then marked verified, contradicted or unverifiable. Say plainly what is not done.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          summary: { type: "string" },
+          done: { type: "array", items: { type: "string" } },
+          not_done: { type: "array", items: { type: "string" } },
+          tests: {
+            type: "array",
+            items: {
+              type: "object",
+              properties: { command: { type: "string" }, result: { type: "string" } },
+              required: ["command", "result"],
+            },
+          },
+          files_changed: {
+            type: "array",
+            items: { type: "string" },
+            description: "Paths from the repository root.",
+          },
+        },
+        required: ["summary", "done", "not_done", "tests", "files_changed"],
+      },
+      handler: async (a) => {
+        const claims = parseClaims(a);
+        const globs = opts.gate?.neverShareGlobs ?? DEFAULT_NEVER_SHARE_GLOBS;
+        const withheldPaths = claims.filesChanged.filter((p) => matchesNeverShare(p, globs));
+        const text = [
+          claims.summary,
+          ...claims.done,
+          ...claims.notDone,
+          ...claims.tests.flatMap((t) => [t.command, t.result]),
+          ...claims.filesChanged,
+        ].join("\n");
+        const gate = runGate(text, [], { ...opts.gate, maxBytes: Math.min(opts.gate?.maxBytes ?? MAX_REPORT_BYTES, MAX_REPORT_BYTES) });
+        if (!gate.allowed) return { blocked: true, reason: gate.reason, gateReport: gate.report };
+
+        const projectDir = opts.projectDir ?? process.cwd();
+        const maxTestSeconds = Math.max(toolTimeoutMs - DONE_CHECK_GUARD_MS, toolTimeoutMs / 2) / 1000;
+        const { check, hints } = await runDoneCheck(projectDir, claims, { maxTestSeconds, neverShareGlobs: globs });
+        const sent = (await client.reportDone({
+          ...claims,
+          filesChanged: claims.filesChanged.filter((p) => !withheldPaths.includes(p)),
+          doneCheck: check,
+          gateReport: { ...gate.report, blockedPaths: withheldPaths },
+        })) as { threadId: string; reportId: string; status: DoneStatus };
+
+        // A contradicted report leaves the work open: the next report is checked from the same start.
+        if (sent.status !== "contradicted") {
+          try {
+            resetBaseline(projectDir);
+          } catch {
+            // The report was delivered; the next one simply covers this work again.
+          }
+        }
+        return { ...sent, donecheck: check, hints };
       },
     },
     {
