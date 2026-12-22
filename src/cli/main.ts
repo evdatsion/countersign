@@ -21,8 +21,11 @@ On the machine that runs the hub:
 
 In your project folder:
   connect <hub-url> [--cohort-vault <folder>] [--cohort-command <program>] [--lesson-class <name>] [--token-file]
+          [--confirm-before-send]
       Connect this project to a hub. Asks for the agent token, or reads it from a pipe. The token
       is kept in this machine's keychain, or with --token-file in a file only you can read.
+      With --confirm-before-send Claude Code shows you each message and asks before it is sent;
+      --no-confirm-before-send turns that off again.
   disconnect
       Take everything out again.
 
@@ -30,7 +33,8 @@ On the lead's machine, in the project folder:
   responder set-key
       Store the Anthropic API key for the head responder. Asks for it, or reads it from a pipe.
   responder
-      Answer routine questions in the background until stopped.
+      Answer routine questions in the background until stopped. A question first waits 5 minutes
+      for your own session; COUNTERSIGN_RESPONDER_AFTER_MINUTES changes that.
   notify
       Show a desktop notification when a thread needs a person.
 `;
@@ -79,12 +83,14 @@ async function runConnect(argv: string[]): Promise<number> {
   const { values, positionals } = parseArgs({
     args: argv,
     allowPositionals: true,
+    allowNegative: true,
     options: {
       token: { type: "string" },
       "cohort-vault": { type: "string" },
       "cohort-command": { type: "string" },
       "lesson-class": { type: "string" },
       "token-file": { type: "boolean", default: false },
+      "confirm-before-send": { type: "boolean" },
     },
   });
   if (positionals.length !== 1) throw usageError("usage: countersign connect <hub-url>");
@@ -113,7 +119,7 @@ async function runConnect(argv: string[]): Promise<number> {
     lessonClass: values["lesson-class"] ?? saved?.lessonClass,
   };
 
-  const { trackedFiles } = connect({
+  const { trackedFiles, confirmBeforeSend } = connect({
     projectDir,
     hubUrl,
     token,
@@ -121,6 +127,7 @@ async function runConnect(argv: string[]): Promise<number> {
     mcpEntry: siblingFile(import.meta.url, "../connector/mcp/index"),
     hookEntry: siblingFile(import.meta.url, "../connector/hooks/run"),
     cohort,
+    confirmBeforeSend: values["confirm-before-send"],
     tokenStore: values["token-file"] ? undefined : tokenKeychain(projectDir),
   });
 
@@ -132,6 +139,7 @@ async function runConnect(argv: string[]): Promise<number> {
   } else {
     print(`Team memory is set up but Cohort did not answer. Check that "${cohort.command}" runs and that ${cohort.vaultDir} is a Cohort vault.`);
   }
+  if (confirmBeforeSend) print("Claude Code will ask you before each message is sent.");
   if (!cohort && me.cohortRequired) print("This project's lead requires team memory, so sessions will ask you to set it up.");
   if (cohort && me.role === "lead" && !cohort.lessonClass) {
     print("Approved lessons can't be saved yet: add --lesson-class <name>, a class your Cohort policy lets agents propose automatically.");

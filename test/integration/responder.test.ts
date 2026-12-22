@@ -188,3 +188,67 @@ test("Cohort grounding is wired without breaking the answer path", async () => {
     h.close();
   }
 });
+
+test("a question first waits for the lead's own session, and the model is not run meanwhile", async () => {
+  const h = await start();
+  try {
+    await h.ask("How do I format a date?");
+    const model = new ScriptModel([answer()]);
+    const deps = { hub: h.hub, model, budget: h.budget(), cwd: process.cwd(), afterMs: 60_000 };
+    const early = await respondOnce(deps);
+    assert.deepEqual([early.waiting, early.handled, model.calls], [1, 0, 0]);
+    h.db.prepare("UPDATE messages SET created_at = ?").run(new Date(Date.now() - 61_000).toISOString());
+    const late = await respondOnce(deps);
+    assert.deepEqual([late.waiting, late.sent], [0, 1]);
+  } finally {
+    h.close();
+  }
+});
+
+test("a question the lead answered or handed to a person is not answered again", async () => {
+  const h = await start();
+  try {
+    const answered = await h.ask("How do I format a date?");
+    const escalated = await h.ask("Which provider?");
+    await h.hub.reply({ threadId: answered, body: "Use ISO 8601." }); // the message itself stays unread
+    await h.hub.escalate(escalated, "needs the owner");
+    const model = new ScriptModel([answer()]);
+    const summary = await respondOnce({ hub: h.hub, model, budget: h.budget(), cwd: process.cwd() });
+    assert.deepEqual([summary.handled, model.calls], [0, 0]);
+  } finally {
+    h.close();
+  }
+});
+
+test("the project's never-share paths reach the model and stop an answer that refers to them", async () => {
+  const h = await start();
+  try {
+    await h.ask("Where is the plan?");
+    let seen: readonly string[] | undefined;
+    const model: ResponderModel = {
+      run: (input) => {
+        seen = input.neverShare;
+        return Promise.resolve({ text: answer({ refs: [{ path: "internal/plan.md" }] }), costUsd: 0.01 });
+      },
+    };
+    const gate = { neverShareGlobs: ["internal/**"] };
+    const summary = await respondOnce({ hub: h.hub, model, budget: h.budget(), cwd: process.cwd(), gate });
+    assert.deepEqual(seen, ["internal/**"]);
+    assert.equal(summary.escalated, 1);
+  } finally {
+    h.close();
+  }
+});
+
+test("a broken project config stops the responder before the model costs anything", async () => {
+  const h = await start();
+  try {
+    await h.ask("How do I format a date?");
+    const model = new ScriptModel([answer()]);
+    const gate = { get neverShareGlobs(): string[] { throw new Error("broken"); } };
+    const summary = await respondOnce({ hub: h.hub, model, budget: h.budget(), cwd: process.cwd(), gate });
+    assert.deepEqual([summary.handled, model.calls], [0, 0]);
+  } finally {
+    h.close();
+  }
+});

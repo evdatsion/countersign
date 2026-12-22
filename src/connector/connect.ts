@@ -17,11 +17,14 @@ export interface ConnectOptions {
   /** Path to the connector's delivery-hook entry file. */
   hookEntry: string;
   cohort?: CohortSettings;
+  /** Have Claude Code ask the person before each message is sent. Undefined keeps the earlier choice. */
+  confirmBeforeSend?: boolean;
   /** The OS keychain for the token; without one it goes into a file only the user can read. */
   tokenStore?: KeychainBackend;
 }
 
 export interface ConnectResult {
+  confirmBeforeSend: boolean;
   /** Files we changed that the project commits to git, so the person can avoid committing our part. */
   trackedFiles: string[];
 }
@@ -35,6 +38,11 @@ const MCP_TOOL_TIMEOUT_MS = "660000";
 const HOOK_EVENTS = ["SessionStart", "UserPromptSubmit", "Stop"] as const;
 /** The connector's folder holds the hub token, which the agent has no reason to read. */
 const DENY_RULES = [`Read(./${CONNECTOR_DIR}/**)`, `Edit(./${CONNECTOR_DIR}/**)`];
+
+/** The tools that send text to the hub. */
+const ASK_RULES = ["cs_ask", "cs_reply", "cs_blocker", "cs_broadcast", "cs_report_done", "cs_lesson"].map(
+  (tool) => `mcp__${MCP_SERVER_NAME}__${tool}`,
+);
 
 const EXCLUDE_BEGIN = "# >>> countersign (local connector config, never commit)";
 const EXCLUDE_END = "# <<< countersign";
@@ -52,6 +60,8 @@ interface State {
   addedTimeout: boolean;
   addedEnabled: boolean;
   addedDeny: string[];
+  confirmBeforeSend?: boolean;
+  addedAsk?: string[];
 }
 
 function readJson(projectDir: string, rel: string): Json {
@@ -112,6 +122,7 @@ function removeFromSettings(settings: Json, state: State): void {
   put(settings, "env", env);
   const permissions = object(settings["permissions"]);
   put(permissions, "deny", array(permissions["deny"]).filter((r) => !(isString(r) && state.addedDeny.includes(r))));
+  put(permissions, "ask", array(permissions["ask"]).filter((r) => !(isString(r) && state.addedAsk?.includes(r))));
   put(settings, "permissions", permissions);
 }
 
@@ -148,12 +159,16 @@ export function connect(opts: ConnectOptions): ConnectResult {
   const permissions = object(settings["permissions"]);
   const enabled = array(settings["enabledMcpjsonServers"]);
   const deny = array(permissions["deny"]);
+  const ask = array(permissions["ask"]);
+  const confirmBeforeSend = opts.confirmBeforeSend ?? before?.confirmBeforeSend ?? false;
   const state: State = {
     hookCommand: `${quote(opts.nodePath)} ${quote(opts.hookEntry)}`,
     created: [SETTINGS, MCP].filter((f) => before?.created.includes(f) || !existsSync(join(projectDir, f))),
     addedTimeout: env["MCP_TOOL_TIMEOUT"] === undefined,
     addedEnabled: !enabled.includes(MCP_SERVER_NAME),
     addedDeny: DENY_RULES.filter((r) => !deny.includes(r)),
+    confirmBeforeSend,
+    addedAsk: confirmBeforeSend ? ASK_RULES.filter((r) => !ask.includes(r)) : [],
   };
 
   // Our state goes first: if anything below fails, `disconnect` can still clean up.
@@ -172,13 +187,15 @@ export function connect(opts: ConnectOptions): ConnectResult {
   // Raise the MCP tool timeout so a blocking cs_ask can wait for a reply (spike S4: the
   // ~60 s default would abort it). cs_ask clamps its wait to end before this.
   if (state.addedTimeout) settings["env"] = { ...env, MCP_TOOL_TIMEOUT: MCP_TOOL_TIMEOUT_MS };
-  settings["permissions"] = { ...permissions, deny: [...deny, ...state.addedDeny] };
+  permissions["deny"] = [...deny, ...state.addedDeny];
+  put(permissions, "ask", [...ask, ...(state.addedAsk ?? [])]);
+  settings["permissions"] = permissions;
   writeJson(join(projectDir, SETTINGS), settings);
 
   mcp["mcpServers"] = { ...object(mcp["mcpServers"]), [MCP_SERVER_NAME]: { command: opts.nodePath, args: [opts.mcpEntry] } };
   writeJson(join(projectDir, MCP), mcp);
 
-  return { trackedFiles: [SETTINGS, MCP].filter((f) => git(projectDir, ["ls-files", "--error-unmatch", "--", f]) !== undefined) };
+  return { confirmBeforeSend, trackedFiles: [SETTINGS, MCP].filter((f) => git(projectDir, ["ls-files", "--error-unmatch", "--", f]) !== undefined) };
 }
 
 /** Disconnect a project: take out what we added and leave the rest as it is now. */

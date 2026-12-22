@@ -1,9 +1,8 @@
 import type { Db } from "./db/open.ts";
 import type { AuthContext } from "./auth.ts";
-import type { Message } from "./db/repo/messages.ts";
 import { createThread, requireThread, setThreadState } from "./db/repo/threads.ts";
 import { createMessage } from "./db/repo/messages.ts";
-import { queueDelivery, inboxFor, markRead } from "./db/repo/deliveries.ts";
+import { queueDelivery, inboxFor, markRead, type InboxItem } from "./db/repo/deliveries.ts";
 import { appendAudit } from "./audit.ts";
 import { capsFor, exchangeCount, requireRate, requireTextSize } from "./caps.ts";
 import { denyByPolicy, requireMayAnswer, requireMayMessage } from "./policy.ts";
@@ -186,7 +185,7 @@ export function reply(db: Db, ctx: AuthContext, input: ReplyInput): ReplyResult 
   return run.immediate();
 }
 
-export function inbox(db: Db, ctx: AuthContext): Message[] {
+export function inbox(db: Db, ctx: AuthContext): InboxItem[] {
   return inboxFor(db, ctx.agentId);
 }
 

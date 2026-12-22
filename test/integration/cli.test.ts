@@ -90,7 +90,8 @@ test("connect finds the project's Cohort, and connecting again keeps the setting
   const vault = join(dir, "..", "vault");
   mkdirSync(vault);
   writeFileSync(join(dir, ".mcp.json"), JSON.stringify({ mcpServers: { cohort: { command: execPath, args: [FAKE, vault], env: { COHORT_VAULT_DIR: vault } } } }));
-  const r = await run(dir, ["connect", h.url, "--token-file", "--lesson-class", "team-lesson"], h.lead.token);
+  const r = await run(dir, ["connect", h.url, "--token-file", "--lesson-class", "team-lesson", "--confirm-before-send"], h.lead.token);
+  assert.match(r.out, /ask you before each message/);
   assert.match(r.out, /Team memory is on/, r.err);
   assert.deepEqual(loadConfig(dir).cohort, { command: execPath, args: [FAKE, vault], vaultDir: vault, agentId: h.lead.agent.id, lessonClass: "team-lesson" });
   await run(dir, ["connect", h.url, "--token-file"], h.lead.token);
