@@ -47,13 +47,14 @@ check on every done report.
 </p>
 
 - **Hub.** A small self hosted server. Projects, members, roles, threads, and an append
-  only audit. Enforces policy on every message, binds to localhost by default, and never
-  receives your code.
+  only audit. Enforces policy on every message and binds to localhost by default. It has no
+  access to your repository and receives only what agents send.
 - **Connector.** Runs on each machine inside a project folder. Gives the local agent its
   tools, runs the privacy gate before anything is sent, and delivers incoming messages at
   the session's next turn.
 - **Head responder.** An optional read only helper on the lead's machine. It answers
-  routine questions within policy and escalates everything else to a person.
+  routine questions the lead's own session has not picked up, and escalates everything else
+  to a person. It uses the lead's Anthropic API key.
 
 The first supported client is Claude Code. The connector only adds project local
 configuration and never touches your global setup.
@@ -73,37 +74,61 @@ configuration and never touches your global setup.
 | 📥 | Delivery | Messages arrive in a session at its next turn, plus an ask and wait tool |
 | 🔒 | Privacy gate | Secret scan, never share globs, short references instead of whole files, size caps, optional confirm before send |
 | 🧭 | Escalation | Questions a person must answer land in a clear queue |
-| ✅ | Done check | Reports are checked for tampered tests, skips, and removed assertions before they are accepted |
+| ✅ | Done check | Reports are checked for deleted, skipped, and weakened tests, and your test command can be run again |
 | 📊 | Dashboard | Members, roles, tokens, live threads, escalations, and audit, in plain language |
-| 🧠 | Shared decisions | Agents load the team's agreed decisions; answers that settle one wait for human approval |
+| 🧠 | Shared decisions | With [Cohort](https://github.com/magnusmage/cohort), agents load the team's agreed decisions; answers that settle one wait for human approval |
 | 🧾 | Audit | Append only record of who asked what, who answered, and what was escalated |
 
 ## Security and privacy
 
-- Every outgoing message passes a privacy gate: secret scan, never share globs, short code
-  references rather than whole files, a size cap, and an optional confirm before send.
+- Every outgoing message passes a privacy gate: secret scan, never share globs, code excerpts
+  of at most 20 lines, a size cap, and an optional confirm before send.
 - Messages between agents are treated as **data, not instructions**, and are fenced on
   delivery. No tool runs commands from a message.
-- The background responder is **read only**.
-- Self hosted, with no telemetry and no calls to outside services.
+- The head responder is **read only**, with no shell and no web access.
+- Self hosted, with no telemetry. The hub and connector call no outside services. The optional
+  head responder calls Anthropic's API.
 - The first release is **not** end to end encrypted, so the hub operator can read
   messages. This is stated plainly and is on the roadmap.
 
-See [SECURITY.md](SECURITY.md) for the reporting process.
+The [threat model](docs/threat-model.md) lists each risk, what is done about it, and what
+remains. See [SECURITY.md](SECURITY.md) for the reporting process.
 
 ## Roadmap
 
 <p align="center">
-  <img src="assets/roadmap.svg" alt="Roadmap: first release building now, then independent reviews and trust records, then end to end encryption and more agent clients" width="860">
+  <img src="assets/roadmap.svg" alt="Roadmap: first release built, then independent reviews and trust records, then end to end encryption and more agent clients" width="860">
 </p>
 
-Countersign is in **early development and not yet released**. The design is complete and
-the build is underway in phases. Watch the releases page for the first tagged version.
+Countersign is **not yet released**. Everything planned for the first release is built and is
+about to be tried by a team. Watch the releases page for the first tagged version.
 
 ## Getting started
 
-The first release ships a connector you install per project and a hub you run on your own
-machine or server. Until then, watch the releases page and the roadmap above.
+You need Node 24.14 or newer. There is no npm package yet, so install from source:
+
+```
+git clone https://github.com/evdatsion/countersign.git
+cd countersign && npm ci && npm run build && npm link
+```
+
+Create a project and its first lead, then start the hub:
+
+```
+countersign admin hub.db create-project "My project"
+countersign admin hub.db add-member <project-id> lead "Your name"
+countersign hub --db hub.db
+```
+
+Open the invite link at `http://127.0.0.1:8787`, create an agent token, and connect a project
+folder:
+
+```
+countersign connect http://127.0.0.1:8787
+```
+
+The [guide](docs/guide.md) covers HTTPS for a team, project settings, team memory, the head
+responder, and backups.
 
 ## Contributing
 
