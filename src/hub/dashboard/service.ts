@@ -23,7 +23,7 @@ import { listDoneReports, doneReportsInThread, type DoneReport } from "../db/rep
 import type { DoneStatus } from "../../shared/donecheck.ts";
 import { capsFor, setCap, DEFAULT_CAPS, type Caps } from "../caps.ts";
 import { policyFor } from "../policy.ts";
-import { deleteThread, exportThread, retentionDays, setRetention, type ThreadExport } from "../retention.ts";
+import { deleteThread, exportThread, retentionDays, setArchived, setRetention, type ThreadExport } from "../retention.ts";
 import { DEFAULT_ROLES, ADMIN_OPERATOR, HUMAN_SENDER_ROLE, type AgentKind, type HumanRole, type RolePolicy } from "../roles.ts";
 import { createInvite, membershipsOf, type Invite, type Membership } from "./auth.ts";
 import { CountersignError } from "../../shared/errors.ts";
@@ -93,7 +93,7 @@ export function overview(db: Db, userId: string, projectId: string): Overview {
     },
     liveThreads: count(
       db,
-      "SELECT count(*) AS n FROM threads WHERE project_id = ? AND state IN ('open', 'waiting', 'escalated')",
+      "SELECT count(*) AS n FROM threads WHERE project_id = ? AND archived_at IS NULL AND state IN ('open', 'waiting', 'escalated')",
       projectId,
     ),
   };
@@ -199,15 +199,18 @@ export interface ThreadSummary {
   createdAt: string;
   lastAt: string;
   messageCount: number;
+  archived: boolean;
 }
 
-export function threads(db: Db, userId: string, projectId: string): ThreadSummary[] {
+/** The project's threads, newest activity first: the normal list, or the archive. */
+export function threads(db: Db, userId: string, projectId: string, archived = false): ThreadSummary[] {
   requireMember(db, userId, projectId);
   const rows = db
     .prepare(
       "SELECT t.id, t.kind, t.subject, t.state, t.created_at, " +
         "coalesce(max(m.created_at), t.created_at) AS last_at, count(m.id) AS n " +
         "FROM threads t LEFT JOIN messages m ON m.thread_id = t.id WHERE t.project_id = ? " +
+        `AND t.archived_at IS ${archived ? "NOT NULL" : "NULL"} ` +
         "GROUP BY t.id ORDER BY last_at DESC LIMIT 200",
     )
     .all(projectId) as {
@@ -227,6 +230,7 @@ export function threads(db: Db, userId: string, projectId: string): ThreadSummar
     createdAt: r.created_at,
     lastAt: r.last_at,
     messageCount: r.n,
+    archived,
   }));
 }
 
@@ -289,6 +293,7 @@ export function thread(db: Db, userId: string, projectId: string, threadId: stri
       createdAt: t.createdAt,
       lastAt,
       messageCount: messages.length,
+      archived: t.archivedAt !== null,
     },
     messages,
     escalations,
@@ -546,6 +551,11 @@ export function exportThreadAction(db: Db, userId: string, projectId: string, th
 export function deleteThreadAction(db: Db, userId: string, projectId: string, threadId: string): void {
   const lead = requireLead(db, userId, projectId, "thread.delete", threadId);
   deleteThread(db, projectId, threadId, lead.memberId);
+}
+
+export function archiveThreadAction(db: Db, userId: string, projectId: string, threadId: string, archived: boolean): void {
+  const lead = requireLead(db, userId, projectId, archived ? "thread.archive" : "thread.unarchive", threadId);
+  setArchived(db, projectId, threadId, archived, lead.memberId);
 }
 
 export function setCohortRequired(db: Db, userId: string, projectId: string, required: boolean): boolean {

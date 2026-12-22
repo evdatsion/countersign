@@ -202,6 +202,7 @@ export async function handleDashboard(
     if (rest === "overview") return sendJson(res, 200, svc.overview(db, userId, projectId));
     if (rest === "people") return sendJson(res, 200, svc.people(db, userId, projectId));
     if (rest === "threads") return sendJson(res, 200, { threads: svc.threads(db, userId, projectId) });
+    if (rest === "threads/archived") return sendJson(res, 200, { threads: svc.threads(db, userId, projectId, true) });
     const t = /^threads\/([^/]+)$/.exec(rest);
     if (t) return sendJson(res, 200, svc.thread(db, userId, projectId, t[1]!));
     if (rest === "escalations") {
@@ -307,10 +308,16 @@ export async function handleDashboard(
     sse.publish(projectId, "lesson", { kind: action, lessonId: result.id });
     return sendJson(res, 200, { lesson: result });
   }
-  const thread = /^threads\/([^/]+)\/(export|delete)$/.exec(rest);
+  const thread = /^threads\/([^/]+)\/(export|delete|archive|unarchive)$/.exec(rest);
   if (thread) {
     const id = thread[1]!;
     if (thread[2] === "export") return sendJson(res, 200, svc.exportThreadAction(db, userId, projectId, id));
+    if (thread[2] !== "delete") {
+      const archived = thread[2] === "archive";
+      svc.archiveThreadAction(db, userId, projectId, id, archived);
+      sse.publish(projectId, "message", { kind: thread[2], threadId: id });
+      return sendJson(res, 200, { archived });
+    }
     svc.deleteThreadAction(db, userId, projectId, id);
     sse.publish(projectId, "message", { kind: "deleted", threadId: id });
     return sendJson(res, 200, { deleted: true });

@@ -13,6 +13,8 @@ export interface Thread {
   state: ThreadState;
   createdBy: string;
   createdAt: string;
+  /** When a person archived it; null while it is in the normal list. */
+  archivedAt: string | null;
 }
 
 interface ThreadRow {
@@ -23,6 +25,7 @@ interface ThreadRow {
   state: ThreadState;
   created_by: string;
   created_at: string;
+  archived_at: string | null;
 }
 
 export interface NewThread {
@@ -39,7 +42,7 @@ export function createThread(db: Db, input: NewThread): Thread {
   db.prepare(
     "INSERT INTO threads (id, project_id, kind, subject, state, created_by, created_at) VALUES (?, ?, ?, ?, 'open', ?, ?)",
   ).run(id, input.projectId, input.kind, subject, input.createdBy, createdAt);
-  return { id, projectId: input.projectId, kind: input.kind, subject, state: "open", createdBy: input.createdBy, createdAt };
+  return { id, projectId: input.projectId, kind: input.kind, subject, state: "open", createdBy: input.createdBy, createdAt, archivedAt: null };
 }
 
 function map(r: ThreadRow): Thread {
@@ -51,6 +54,7 @@ function map(r: ThreadRow): Thread {
     state: r.state,
     createdBy: r.created_by,
     createdAt: r.created_at,
+    archivedAt: r.archived_at,
   };
 }
 
@@ -68,6 +72,7 @@ export function requireThread(db: Db, projectId: string, id: string): Thread {
   return thread;
 }
 
+/** Record what happened in a thread. New activity also takes it out of the archive, so nobody misses it. */
 export function setThreadState(db: Db, id: string, state: ThreadState): void {
-  db.prepare("UPDATE threads SET state = ? WHERE id = ?").run(state, id);
+  db.prepare("UPDATE threads SET state = ?, archived_at = NULL WHERE id = ?").run(state, id);
 }

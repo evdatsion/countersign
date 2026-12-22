@@ -5,7 +5,7 @@ import { nowIso } from "../shared/time.ts";
 import { CountersignError } from "../shared/errors.ts";
 
 /**
- * Exporting, deleting and expiring threads (book section 7.6). Deleting removes a thread's
+ * Exporting, archiving, deleting and expiring threads (book section 7.6). Deleting removes a thread's
  * content for good. The audit log stays, because it is append-only; it names threads and
  * people by id and never holds message text. A lesson already saved in Cohort stays there:
  * the hub has no way to reach Cohort.
@@ -14,7 +14,7 @@ import { CountersignError } from "../shared/errors.ts";
 /** Everything that belongs to a thread, children before the rows they point at. */
 const OWNED = ["messages", "escalations", "done_reports", "drafts", "lessons"] as const;
 
-/** Lessons and work that still need someone, so the thread must not expire. */
+/** Lessons and work that still need someone, so the thread must not expire or be put away. */
 const UNSETTLED = `
   EXISTS (SELECT 1 FROM escalations e WHERE e.thread_id = t.id AND e.state = 'open')
   OR EXISTS (SELECT 1 FROM drafts d WHERE d.thread_id = t.id AND d.state = 'pending')
@@ -75,6 +75,20 @@ export function deleteThread(db: Db, projectId: string, threadId: string, actor:
   flush(db);
 }
 
+/** Move a thread to the archive or back. An archived thread stays until a person deletes it. */
+export function setArchived(db: Db, projectId: string, threadId: string, archived: boolean, actor: string): void {
+  const run = db.transaction(() => {
+    const thread = requireThread(db, projectId, threadId);
+    if ((thread.archivedAt !== null) === archived) return;
+    if (archived && db.prepare(`SELECT 1 FROM threads t WHERE t.id = ? AND (${UNSETTLED})`).get(threadId) !== undefined) {
+      throw new CountersignError("COUNTERSIGN_E_STATE", "this thread still has something for a person to decide; settle that first");
+    }
+    db.prepare("UPDATE threads SET archived_at = ? WHERE id = ?").run(archived ? nowIso() : null, threadId);
+    appendAudit(db, { projectId, actor, action: archived ? "thread.archive" : "thread.unarchive", target: threadId });
+  });
+  run.immediate();
+}
+
 export function retentionDays(db: Db, projectId: string): number | null {
   const row = db.prepare("SELECT retention_days AS days FROM projects WHERE id = ?").get(projectId) as { days: number | null } | undefined;
   if (!row) throw new CountersignError("COUNTERSIGN_E_NOTFOUND", "project not found");
@@ -107,7 +121,7 @@ export function purgeExpired(db: Db, now = Date.now()): number {
     const run = db.transaction(() => {
       const expired = db
         .prepare(
-          `SELECT t.id FROM threads t WHERE t.project_id = ? AND t.created_at < ?
+          `SELECT t.id FROM threads t WHERE t.project_id = ? AND t.archived_at IS NULL AND t.created_at < ?
              AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.thread_id = t.id AND m.created_at >= ?)
              AND NOT (${UNSETTLED})`,
         )

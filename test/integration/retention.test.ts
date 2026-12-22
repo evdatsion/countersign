@@ -13,7 +13,7 @@ import { claimLesson, dismissLesson } from "../../src/hub/db/repo/lessons.ts";
 import { openEscalation } from "../../src/hub/escalation.ts";
 import { createHubServer } from "../../src/hub/http/server.ts";
 import { ask, reply } from "../../src/hub/messaging.ts";
-import { deleteThread, exportThread, purgeExpired, setRetention } from "../../src/hub/retention.ts";
+import { deleteThread, exportThread, purgeExpired, setArchived, setRetention } from "../../src/hub/retention.ts";
 
 const DAY = 86_400_000;
 const MARK = "PLUM-SECRET-TEXT";
@@ -92,6 +92,27 @@ test("retention deletes only settled threads whose last message is old enough", 
   assert.equal(purgeExpired(s.db), 1, "once settled, it expires as well");
 });
 
+test("an archived thread is kept, comes back with new activity, and can't hide something undecided", (t) => {
+  const s = setup(t);
+  const id = s.thread();
+  const archived = () => (s.db.prepare("SELECT archived_at AS at FROM threads WHERE id = ?").get(id) as { at: string | null }).at !== null;
+  setArchived(s.db, s.project.id, id, true, "mem-1");
+  setArchived(s.db, s.project.id, id, true, "mem-1"); // again changes nothing
+  assert.equal(readAudit(s.db, s.project.id).filter((a) => a.action === "thread.archive").length, 1);
+
+  const past = new Date(Date.now() - 40 * DAY).toISOString();
+  s.db.prepare("UPDATE threads SET created_at = ?").run(past);
+  s.db.prepare("UPDATE messages SET created_at = ?").run(past);
+  setRetention(s.db, s.project.id, 30, "admin");
+  assert.equal(purgeExpired(s.db), 0, "only a person deletes an archived thread");
+
+  reply(s.db, s.lead, { threadId: id, body: "one more thing" });
+  assert.equal(archived(), false);
+  openEscalation(s.db, s.project.id, id, "help", s.eng.agentId);
+  assert.throws(() => setArchived(s.db, s.project.id, id, true, "x"), { code: "COUNTERSIGN_E_STATE" });
+  assert.throws(() => setArchived(s.db, "prj-other", id, true, "x"), { code: "COUNTERSIGN_E_NOTFOUND" });
+});
+
 test("the keeping time is checked, and the admin command sets it", (t) => {
   const s = setup(t);
   for (const bad of [0, -1, 1.5, Number.NaN, 99_999]) {
@@ -104,7 +125,7 @@ test("the keeping time is checked, and the admin command sets it", (t) => {
   assert.equal(runAdminCli([path, "retention", "prj-nope", "3"]).code, 1);
 });
 
-test("in the dashboard any member exports, and only a lead deletes or changes the keeping time", async (t) => {
+test("in the dashboard any member exports, and only a lead archives, deletes or changes the keeping time", async (t) => {
   const s = setup(t);
   const id = s.thread();
   const { server } = createHubServer(s.db);
@@ -129,6 +150,9 @@ test("in the dashboard any member exports, and only a lead deletes or changes th
   assert.equal(exported.status, 200);
   assert.equal((exported.json["messages"] as { body: string }[])[0]!.body, MARK);
   assert.equal((await eli(`threads/${id}/delete`)).status, 403);
+  assert.equal((await eli(`threads/${id}/archive`)).status, 403);
+  assert.equal((await lena(`threads/${id}/archive`)).json["archived"], true);
+  assert.equal((await lena(`threads/${id}/unarchive`)).json["archived"], false);
   assert.equal((await eli("settings/retention", { days: 1 })).status, 403);
   assert.ok(readAudit(s.db, s.project.id).some((a) => a.action === "thread.delete.denied"));
 

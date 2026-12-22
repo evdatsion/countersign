@@ -195,6 +195,15 @@ test("full loop: invite, live escalation, ruling, lesson approval, tokens, audit
   await page.getByText("<img src=x onerror=alert(1)>").waitFor(); // what was sent is shown, as text
   const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Export this thread" }).click()]);
   assert.match(download.suggestedFilename(), /^thr-.+\.json$/);
+  await page.getByRole("button", { name: "Archive this thread" }).click();
+  await page.getByRole("button", { name: "Move back to all threads" }).waitFor();
+  await page.getByRole("link", { name: "Back to all threads" }).click();
+  await page.getByRole("link", { name: "Database choice" }).waitFor();
+  assert.equal(await page.getByRole("link", { name: "Short lived" }).count(), 0, "archived threads are not in the main list");
+  await page.getByRole("link", { name: "Show archived threads" }).click();
+  await page.getByRole("link", { name: "Short lived" }).waitFor();
+  await expectAccessible(page, "archived threads");
+  await page.getByRole("link", { name: "Short lived" }).click();
   await page.getByRole("button", { name: "Delete this thread" }).click();
   await page.getByRole("link", { name: "Database choice" }).waitFor();
   assert.equal(await page.getByRole("link", { name: "Short lived" }).count(), 0);

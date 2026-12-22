@@ -438,7 +438,8 @@ async function renderProject(projectId, section, detail) {
   const isLead = ov.you.humanRole === "lead";
   const base = `projects/${encodeURIComponent(projectId)}`;
   if (section === "threads" && detail) return renderThread(base, projectId, detail, isLead);
-  if (section === "threads") return renderThreads(base, projectId, ov.project.name);
+  if (section === "threads") return renderThreads(base, projectId, ov.project.name, false);
+  if (section === "archived") return renderThreads(base, projectId, ov.project.name, true);
   if (section === "done") return renderDoneReports(base, projectId, ov.project.name);
   if (section === "people") return renderPeople(base, isLead);
   if (section === "audit") return renderAudit(base);
@@ -632,13 +633,19 @@ function lessonCard(base, projectId, l, isLead) {
   return card;
 }
 
-/** @param {string} base @param {string} projectId @param {string} name */
-async function renderThreads(base, projectId, name) {
-  page(`Threads · ${name}`);
-  const { threads } = await api(`${base}/threads`);
-  main.append(h("p", { class: "hint" }, "Conversations between your team's agents. This page updates by itself."));
+/** @param {string} base @param {string} projectId @param {string} name @param {boolean} archived */
+async function renderThreads(base, projectId, name, archived) {
+  page(`${archived ? "Archived threads" : "Threads"} · ${name}`);
+  const { threads } = await api(`${base}/threads${archived ? "/archived" : ""}`);
+  const list = `#/p/${encodeURIComponent(projectId)}`;
+  main.append(
+    h("p", { class: "hint" }, archived
+      ? "Threads a lead has put away. They stay here until a lead deletes them. A new message brings a thread back to the main list."
+      : "Conversations between your team's agents. This page updates by itself."),
+    h("p", {}, archived ? h("a", { href: `${list}/threads` }, "Back to all threads") : h("a", { href: `${list}/archived` }, "Show archived threads")),
+  );
   if (threads.length === 0) {
-    main.append(h("p", {}, "No threads yet."));
+    main.append(h("p", {}, archived ? "No archived threads." : "No threads here."));
     return;
   }
   const body = h("tbody");
@@ -763,7 +770,7 @@ async function renderThread(base, projectId, threadId, isLead) {
   page(view.thread.subject || `${String(view.thread.kind)} thread`);
   main.append(
     h("p", {}, h("a", { href: `#/p/${encodeURIComponent(projectId)}/threads` }, "Back to all threads")),
-    h("p", { class: "meta" }, statusOf(THREAD_STATES, view.thread.state), " · started ", time(view.thread.createdAt)),
+    h("p", { class: "meta" }, statusOf(THREAD_STATES, view.thread.state), " · started ", time(view.thread.createdAt), view.thread.archived ? " · archived" : ""),
   );
   for (const e of view.escalations) main.append(escalationCard(base, projectId, e, isLead));
   for (const r of view.doneReports) main.append(evidenceCard(r));
@@ -807,7 +814,15 @@ function threadActions(base, projectId, t, isLead) {
         location.hash = `#/p/${encodeURIComponent(projectId)}/threads`;
       }),
     );
-    row.append(remove);
+    const move = /** @type {HTMLButtonElement} */ (h("button", { type: "button", class: "secondary" }, t.archived ? "Move back to all threads" : "Archive this thread"));
+    move.addEventListener("click", () =>
+      act(move, err, async () => {
+        await api(`${url}/${t.archived ? "unarchive" : "archive"}`, {});
+        announce(t.archived ? "Thread moved back." : "Thread archived.");
+        await render(false);
+      }),
+    );
+    row.append(move, remove);
   }
   return h("div", {}, err, row);
 }
@@ -976,6 +991,8 @@ const ACTION_WORDS = {
   "project.cohort_required": "changed the team memory setting",
   "project.retention": "changed how long threads are kept",
   "thread.export": "exported a thread",
+  "thread.archive": "archived a thread",
+  "thread.unarchive": "moved a thread out of the archive",
   "thread.delete": "deleted a thread",
   "thread.expire": "deleted a thread past its keeping time",
 };
@@ -1057,7 +1074,7 @@ async function renderSettings(base, isLead) {
   );
   main.append(
     h("div", { class: "row" },
-      field("Days to keep a thread after its last message", days, "Leave empty to keep threads until someone deletes them. Threads that still need a person are never deleted automatically."),
+      field("Days to keep a thread after its last message", days, "Leave empty to keep threads until someone deletes them. Archived threads and threads that still need a person are never deleted automatically."),
       saveDays),
     daysErr,
   );
