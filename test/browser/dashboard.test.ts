@@ -187,10 +187,12 @@ test("full loop: invite, live escalation, ruling, lesson approval, tokens, audit
 
   // 8. Export a thread, then delete it.
   await agent(hub.engAgent.token, "/api/ask", { toRole: "lead", subject: "Short lived", body: "Delete me",
+    refs: [{ path: "src/long.ts", excerpt: "const a = 1;\n<img src=x onerror=alert(1)>" }],
     gateReport: { ok: true, trimmedExcerpts: ["src/long.ts"] } });
   await page.getByRole("link", { name: "Threads" }).click();
   await page.getByRole("link", { name: "Short lived" }).click();
   await page.getByText("long code from src/long.ts was shortened").waitFor();
+  await page.getByText("<img src=x onerror=alert(1)>").waitFor(); // what was sent is shown, as text
   const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Export this thread" }).click()]);
   assert.match(download.suggestedFilename(), /^thr-.+\.json$/);
   await page.getByRole("button", { name: "Delete this thread" }).click();

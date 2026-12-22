@@ -727,10 +727,11 @@ function refsList(refs) {
     if (r && typeof r === "object") {
       const o = /** @type {Record<string, unknown>} */ (r);
       const where = [o["path"], o["lines"]].filter((x) => x !== undefined && x !== null).join(":");
-      list.append(h("li", {}, h("code", {}, where || JSON.stringify(o)), o["commit"] ? ` at ${String(o["commit"])}` : "", o["note"] ? ` — ${String(o["note"])}` : ""));
+      list.append(h("li", {}, h("code", {}, where || JSON.stringify(o)), o["commit"] ? ` at ${String(o["commit"])}` : "", o["note"] ? ` — ${String(o["note"])}` : "",
+        o["excerpt"] ? h("pre", { class: "body" }, h("code", {}, String(o["excerpt"]))) : null));
     }
   }
-  return h("div", {}, h("p", { class: "meta" }, "Code referred to (only the location is shared, not the code):"), list);
+  return h("div", {}, h("p", { class: "meta" }, "Code referred to. Any lines shown here were sent with the message:"), list);
 }
 
 /** @param {unknown} cohortRefs */
