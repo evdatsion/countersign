@@ -26,9 +26,9 @@ const DAY_MS = 24 * 60 * 60 * 1000;
  * Lesson governance (book sections 3.5, 5.1, 6.4).
  *
  * Approval is human-only: approve, edit, dismiss and retry refuse EVERY agent token,
- * the lead's included, and are performed only through the local admin CLI run by the
- * owner on the hub machine (see `src/hub/admin.ts`). Until the Phase 6 member login
- * exists there is no token path to approval at all.
+ * the lead's included. A project lead performs them in the dashboard after logging in
+ * (`src/hub/dashboard/`), or the owner uses the admin CLI (`src/hub/admin.ts`). There is
+ * no token path to approval at all.
  *
  * Only claim and outcome stay agent-callable, with the lead-role agent token; listing
  * approved lessons (for the lead connector to claim) is lead-callable too. Any agent may
@@ -56,7 +56,7 @@ export type ManagementAction = "approve" | "edit" | "dismiss" | "retry";
 
 /**
  * Refuse a management action attempted with an agent token: audit the attempt, then
- * throw 403. Approval, editing, dismissal and retry happen only through the admin CLI.
+ * throw 403. Approval, editing, dismissal and retry happen only in the dashboard or the admin CLI.
  */
 export function denyManagementAction(
   db: Db,
@@ -76,7 +76,7 @@ export function denyManagementAction(
   });
   throw new CountersignError(
     "COUNTERSIGN_E_FORBIDDEN",
-    `lesson ${action} is human-only; run the admin CLI on the hub machine`,
+    `lesson ${action} is human-only; a project lead does this in the dashboard`,
   );
 }
 

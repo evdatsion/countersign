@@ -21,8 +21,8 @@ import { CountersignError } from "../shared/errors.ts";
 
 /**
  * Escalation to a human (book sections 5.2, 5.3, 9). While a thread is escalated no agent
- * may write in it. Only a human settles an escalation: until the dashboard login exists
- * that means the admin CLI on the hub machine, and every agent token is refused.
+ * may write in it. Only a human settles an escalation: a project lead in the dashboard, or
+ * the owner through the admin CLI. Every agent token is refused.
  */
 
 export interface Escalated {
@@ -86,7 +86,7 @@ export function denySettle(db: Db, ctx: AuthContext, id: string, action: "resolv
   });
   throw new CountersignError(
     "COUNTERSIGN_E_FORBIDDEN",
-    `escalation ${action} is human-only; run the admin CLI on the hub machine`,
+    `escalation ${action} is human-only; a project lead settles it in the dashboard`,
   );
 }
 

@@ -16,7 +16,7 @@ const TITLE = "Countersign";
 
 /** The notification text: a count only, never anything an agent wrote. */
 export function notificationText(count: number): string {
-  return `${String(count)} ${count === 1 ? "thread needs" : "threads need"} you. Run the admin CLI to see ${count === 1 ? "it" : "them"}.`;
+  return `${String(count)} ${count === 1 ? "thread needs" : "threads need"} you. Open the dashboard to see ${count === 1 ? "it" : "them"}.`;
 }
 
 /** The command that shows a desktop notification on this platform, or undefined. */

@@ -15,13 +15,20 @@ import { ADMIN_OPERATOR } from "./roles.ts";
 import { capsFor, setCap, type Caps } from "./caps.ts";
 import { dismissEscalation, resolveEscalation } from "./escalation.ts";
 import { listEscalations, type Escalation, type EscalationState } from "./db/repo/escalations.ts";
+import { createProject, getProject, type Project } from "./db/repo/projects.ts";
+import { seedDefaultRoles } from "./db/repo/roles.ts";
+import { createMember, type Member } from "./db/repo/members.ts";
+import type { HumanRole } from "./roles.ts";
+import { createInvite, type Invite } from "./dashboard/auth.ts";
+import { CountersignError } from "../shared/errors.ts";
 
 /**
  * Local administration run by the owner on the hub machine (book sections 3.5, 5): lesson
  * approval and escalation rulings are human-only and have no token path. These helpers
  * operate on the database directly and record the operator as the decider in the audit log. There is no HTTP
- * surface for them; the only caller is the admin CLI (`src/hub/admin/cli.ts`). Member
- * login in the dashboard (Phase 6) will replace the CLI with an authenticated human.
+ * surface for them; the only caller is the admin CLI (`src/hub/admin/cli.ts`). Day-to-day,
+ * a project's lead does the same through the dashboard; the CLI also bootstraps a new
+ * project and its first lead.
  */
 
 /** Approve a pending lesson (pending -> approved). */
@@ -100,4 +107,34 @@ export function adminGetCaps(db: Db, projectId: string): Caps {
 
 export function adminSetCap(db: Db, projectId: string, name: string, value: number): Caps {
   return setCap(db, projectId, name, value, ADMIN_OPERATOR);
+}
+
+/** Create a project with the default role matrix. */
+export function adminCreateProject(db: Db, name: string): Project {
+  const trimmed = name.trim();
+  if (trimmed.length === 0) throw new CountersignError("COUNTERSIGN_E_SCHEMA", "a project name is required");
+  return db.transaction(() => {
+    const project = createProject(db, trimmed, ADMIN_OPERATOR);
+    seedDefaultRoles(db, project.id);
+    return project;
+  })();
+}
+
+/** Add a person to a project and create their invite link. */
+export function adminAddMember(
+  db: Db,
+  projectId: string,
+  humanRole: HumanRole,
+  displayName: string,
+): { member: Member; invite: Invite } {
+  if (!getProject(db, projectId)) throw new CountersignError("COUNTERSIGN_E_NOTFOUND", "project not found");
+  return db.transaction(() => {
+    const member = createMember(db, { projectId, displayName: displayName.trim(), humanRole }, ADMIN_OPERATOR);
+    return { member, invite: createInvite(db, member.id, ADMIN_OPERATOR) };
+  })();
+}
+
+/** Create a fresh invite link for a member who has not logged in yet. */
+export function adminInvite(db: Db, memberId: string): Invite {
+  return createInvite(db, memberId, ADMIN_OPERATOR);
 }
