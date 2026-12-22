@@ -12,7 +12,7 @@
   <img alt="Node" src="https://img.shields.io/badge/node-%3E%3D24.14-3fb950.svg">
   <img alt="Status" src="https://img.shields.io/badge/status-early%20development-d29922.svg">
   <img alt="TypeScript" src="https://img.shields.io/badge/built%20with-TypeScript-3178c6.svg">
-  <a href="CONTRIBUTING.md"><img alt="PRs" src="https://img.shields.io/badge/PRs-welcome-8957e5.svg"></a>
+  <a href="CONTRIBUTING.md"><img alt="Contributions: issues welcome" src="https://img.shields.io/badge/contributions-issues%20welcome-8957e5.svg"></a>
 </p>
 
 ---
@@ -132,8 +132,9 @@ responder, and backups.
 
 ## Contributing
 
-Contributions are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md). Security issues go
-through [SECURITY.md](SECURITY.md).
+Issues are welcome now: design feedback, use cases, and questions. Code contributions open
+after the first release. See [CONTRIBUTING.md](CONTRIBUTING.md). Security issues go through
+[SECURITY.md](SECURITY.md).
 
 ## License
 
