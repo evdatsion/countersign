@@ -2,9 +2,10 @@ import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 import { HubClient } from "../hubClient.ts";
 import { resolveConfig } from "../mcp/index.ts";
-import { cohortFromEnv } from "../hooks/run.ts";
+import { cohortFromEnv } from "../cohort/client.ts";
 import { buildCohortBrief } from "../cohort/brief.ts";
 import { CONNECTOR_DIR } from "../config.ts";
+import { proposerFromEnv } from "../lessons/start.ts";
 import { Budget, DEFAULT_BUDGET } from "./budget.ts";
 import { chooseBackend, loadApiKey } from "./keychain.ts";
 import { SdkResponderModel } from "./sdk.ts";
@@ -47,6 +48,7 @@ export async function startResponder(
     cwd,
     cohort,
     brief,
+    sendLessons: proposerFromEnv(hub, cwd, env),
     log: (message) => process.stderr.write(`${message}\n`),
   };
 

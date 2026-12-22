@@ -1,8 +1,11 @@
 import { fileURLToPath } from "node:url";
 import { HubClient } from "../hubClient.ts";
-import { CohortClient } from "../cohort/client.ts";
+import { cohortFromEnv } from "../cohort/client.ts";
 import { loadConfig } from "../config.ts";
 import { ensureBaseline } from "../donecheck/baseline.ts";
+import { Journal } from "../lessons/journal.ts";
+import { hasLessonWork } from "../lessons/propose.ts";
+import { startProposer } from "../lessons/start.ts";
 import { handleSessionStart, handleUserPromptSubmit, handleStop } from "./handlers.ts";
 
 /**
@@ -20,21 +23,6 @@ interface HookInput {
   stop_hook_active?: boolean;
 }
 
-/** Build a Cohort reader from the environment, or undefined if Cohort is not configured. */
-export function cohortFromEnv(env: NodeJS.ProcessEnv): CohortClient | undefined {
-  const command = env["COUNTERSIGN_COHORT_CMD"];
-  const vaultDir = env["COHORT_VAULT_DIR"];
-  if (!command || !vaultDir) return undefined;
-  const args = (env["COUNTERSIGN_COHORT_ARGS"] ?? "").split(" ").filter((s) => s.length > 0);
-  return new CohortClient({
-    command,
-    args,
-    vaultDir,
-    agentId: env["COHORT_AGENT_ID"] ?? "countersign",
-    agentModel: env["COHORT_AGENT_MODEL"],
-  });
-}
-
 function readStdin(): Promise<string> {
   return new Promise((resolve) => {
     let raw = "";
@@ -45,7 +33,27 @@ function readStdin(): Promise<string> {
   });
 }
 
-export async function runHook(input: HookInput, env: NodeJS.ProcessEnv): Promise<string> {
+/** Start the lesson proposer in the background when approved lessons are waiting (book section 6.4). */
+async function sendLessons(
+  hub: HubClient,
+  cwd: string,
+  env: NodeJS.ProcessEnv,
+  start: typeof startProposer,
+  sessionStart: boolean,
+): Promise<void> {
+  if (!cohortFromEnv(env)) return; // lessons stay queued until this machine has Cohort
+  try {
+    if (await hasLessonWork(hub, new Journal(cwd), sessionStart)) start(cwd, env);
+  } catch {
+    // Not the lead, or the hub is unreachable: the next turn tries again.
+  }
+}
+
+export async function runHook(
+  input: HookInput,
+  env: NodeJS.ProcessEnv,
+  start: typeof startProposer = startProposer,
+): Promise<string> {
   const event = input.hook_event_name ?? input.hookEventName ?? "";
   const cwd = input.cwd ?? process.cwd();
 
@@ -66,10 +74,12 @@ export async function runHook(input: HookInput, env: NodeJS.ProcessEnv): Promise
       // Delivery matters more than the baseline.
     }
     const out = await handleSessionStart(hub, cohortFromEnv(env));
+    await sendLessons(hub, cwd, env, start, true);
     return JSON.stringify({ hookSpecificOutput: { hookEventName: event, additionalContext: out.additionalContext } });
   }
   if (event === "UserPromptSubmit") {
     const out = await handleUserPromptSubmit(hub);
+    await sendLessons(hub, cwd, env, start, false);
     return JSON.stringify({ hookSpecificOutput: { hookEventName: event, additionalContext: out.additionalContext } });
   }
   if (event === "Stop") {

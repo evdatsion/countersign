@@ -1,6 +1,6 @@
 import type { HubClient } from "../hubClient.ts";
 import type { CohortClient } from "../cohort/client.ts";
-import { buildCohortBrief } from "../cohort/brief.ts";
+import { loadCohortBrief } from "../cohort/brief.ts";
 import { fenceMessage } from "../../shared/fence.ts";
 
 /**
@@ -64,7 +64,17 @@ export async function handleSessionStart(
   cohort?: CohortClient,
 ): Promise<{ additionalContext: string }> {
   const parts: string[] = [];
-  if (cohort) parts.push(await buildCohortBrief(cohort));
+  let memory = "unavailable";
+  if (cohort) {
+    const brief = await loadCohortBrief(cohort);
+    parts.push(brief.text);
+    if (brief.ok) memory = "ok";
+  }
+  try {
+    await hub.reportCohortStatus(memory); // the dashboard shows who has team memory
+  } catch {
+    // Only a status display: never hold up the session for it.
+  }
   const inbox = await deliverInbox(hub);
   if (inbox) parts.push(inbox);
   return { additionalContext: parts.join("\n\n") };

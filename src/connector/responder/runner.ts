@@ -54,6 +54,8 @@ export interface ResponderDeps {
   brief?: string;
   gate?: GateConfig;
   policy?: PolicyConfig;
+  /** Send approved lessons to Cohort; called once per pass of the loop (book section 6.4). */
+  sendLessons?: () => Promise<unknown>;
   log?: (message: string) => void;
 }
 
@@ -224,6 +226,11 @@ export async function runResponder(deps: ResponderDeps, opts: LoopOptions = {}):
       await respondOnce(deps);
     } catch (err) {
       deps.log?.(`responder loop: ${err instanceof Error ? err.message : "error"}`);
+    }
+    try {
+      await deps.sendLessons?.();
+    } catch (err) {
+      deps.log?.(`lessons: ${err instanceof Error ? err.message : "error"}`);
     }
     if (opts.signal?.aborted) break;
     await new Promise<void>((resolve) => {

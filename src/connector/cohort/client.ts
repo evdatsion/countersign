@@ -6,8 +6,7 @@ import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
  * Countersign never opens the vault, never writes to it, and never imports Cohort's
  * engine. It only spawns the person's own `cohort-mcp` over stdio and speaks
  * newline-delimited JSON-RPC to it, exactly as the S10 spike proved. The only tools
- * used here are read tools; `cohort_propose` is never called from the connector's
- * reading path. If Cohort is missing, down or incompatible, every call degrades to a
+ * used by {@link CohortClient} are read tools; the one write call lives in `propose.ts`. If Cohort is missing, down or incompatible, every call degrades to a
  * disabled result so the rest of Countersign keeps working.
  */
 
@@ -47,7 +46,7 @@ function degraded(reason: string): CohortResult {
 }
 
 /** One short-lived cohort-mcp session: spawn, handshake, call one tool, close. */
-async function callTool(
+export async function callTool(
   cfg: CohortConfig,
   tool: string,
   args: Record<string, unknown>,
@@ -101,6 +100,10 @@ async function callTool(
     };
 
     child.on("error", (err: Error) => finish(degraded(err.message)));
+    child.on("close", () => finish(degraded("cohort stopped before answering")));
+    child.stdin.on("error", () => {
+      /* the pipe broke because Cohort stopped; "close" reports it */
+    });
     child.stderr.on("data", () => {
       /* swallow Cohort's logs; they are not ours to surface */
     });
@@ -149,6 +152,26 @@ async function callTool(
       }
     })();
   });
+}
+
+/** The person's Cohort settings from the environment, or undefined when Cohort is not configured. */
+export function cohortConfigFromEnv(env: NodeJS.ProcessEnv): CohortConfig | undefined {
+  const command = env["COUNTERSIGN_COHORT_CMD"];
+  const vaultDir = env["COHORT_VAULT_DIR"];
+  if (!command || !vaultDir) return undefined;
+  return {
+    command,
+    args: (env["COUNTERSIGN_COHORT_ARGS"] ?? "").split(" ").filter((s) => s.length > 0),
+    vaultDir,
+    agentId: env["COHORT_AGENT_ID"] ?? "countersign",
+    agentModel: env["COHORT_AGENT_MODEL"],
+  };
+}
+
+/** Build a Cohort reader from the environment, or undefined if Cohort is not configured. */
+export function cohortFromEnv(env: NodeJS.ProcessEnv): CohortClient | undefined {
+  const cfg = cohortConfigFromEnv(env);
+  return cfg && new CohortClient(cfg);
 }
 
 /** A read-only view of Cohort. Each method opens a short-lived cohort-mcp session. */

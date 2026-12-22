@@ -15,18 +15,23 @@ export interface BriefOptions {
  * and fence the result as team memory. If Cohort is unavailable the brief is a single
  * line saying so, so the session still starts (graceful degrade, book section 3.5).
  */
-export async function buildCohortBrief(
+export async function buildCohortBrief(cohort: CohortClient, opts: BriefOptions = {}): Promise<string> {
+  return (await loadCohortBrief(cohort, opts)).text;
+}
+
+/** {@link buildCohortBrief}, also saying whether Cohort could be read. */
+export async function loadCohortBrief(
   cohort: CohortClient,
   opts: BriefOptions = {},
-): Promise<string> {
+): Promise<{ ok: boolean; text: string }> {
   const cap = opts.cap ?? DEFAULT_BRIEF_CAP;
   const loaded = await cohort.load();
   if (!loaded.ok) {
-    return fenceTeamMemory("cohort", new Date().toISOString(), `(team memory unavailable)`);
+    return { ok: false, text: fenceTeamMemory("cohort", new Date().toISOString(), `(team memory unavailable)`) };
   }
   let body = loaded.text;
   if (body.length > cap) {
     body = `${body.slice(0, cap)}\n(trimmed to the ${String(cap)}-character brief cap)`;
   }
-  return fenceTeamMemory("cohort", new Date().toISOString(), body);
+  return { ok: true, text: fenceTeamMemory("cohort", new Date().toISOString(), body) };
 }

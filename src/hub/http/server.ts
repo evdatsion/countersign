@@ -216,14 +216,18 @@ async function handle(db: Db, sse: SseHub, req: IncomingMessage, res: ServerResp
       denyManagementAction(db, ctx, id, action);
     }
     if (action === "claim") {
-      sendJson(res, 200, claimLessonAs(db, ctx, id));
+      const claim = claimLessonAs(db, ctx, id);
+      sse.publish(ctx.projectId, "lesson", { kind: "claimed", lessonId: id });
+      sendJson(res, 200, claim);
       return;
     }
     if (action === "outcome") {
       const body = requireFields(await readJson(req), ["claimToken", "result"], "outcome");
       const result = oneOf<"proposed" | "failed">(body["result"], ["proposed", "failed"], "result");
       const detail = body["detail"] === undefined ? null : str(body["detail"]);
-      sendJson(res, 200, recordOutcomeAs(db, ctx, id, str(body["claimToken"]), result, detail));
+      const lesson = recordOutcomeAs(db, ctx, id, str(body["claimToken"]), result, detail);
+      sse.publish(ctx.projectId, "lesson", { kind: result, lessonId: id });
+      sendJson(res, 200, lesson);
       return;
     }
     sendJson(res, 404, { error: "not found" });

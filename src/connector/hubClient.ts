@@ -202,6 +202,21 @@ export class HubClient {
     });
   }
 
+  /** List the project's lessons in one state (lead only). */
+  listLessons(status: "approved" | "claimed"): Promise<unknown> {
+    return this.#send("GET", `/api/lessons?status=${status}`);
+  }
+
+  /** Claim an approved lesson, so that only this machine proposes it (lead only). */
+  claimLesson(lessonId: string): Promise<unknown> {
+    return this.#send("POST", `/api/lessons/${encodeURIComponent(lessonId)}/claim`, {});
+  }
+
+  /** Report what happened to a claimed lesson (lead only). */
+  lessonOutcome(lessonId: string, claimToken: string, result: "proposed" | "failed", detail: string): Promise<unknown> {
+    return this.#send("POST", `/api/lessons/${encodeURIComponent(lessonId)}/outcome`, { claimToken, result, detail });
+  }
+
   /** Report this agent's own Cohort status to the hub. */
   reportCohortStatus(status: string): Promise<unknown> {
     return this.#send("POST", "/api/cohort-status", { status });

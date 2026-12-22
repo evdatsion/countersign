@@ -3,7 +3,7 @@ import type { Readable, Writable } from "node:stream";
 import { HubClient, type HubClientConfig } from "../hubClient.ts";
 import { buildTools } from "../tools.ts";
 import { loadConfig } from "../config.ts";
-import { cohortFromEnv } from "../hooks/run.ts";
+import { cohortFromEnv } from "../cohort/client.ts";
 import { ensureBaseline } from "../donecheck/baseline.ts";
 import { runMcpServer } from "./server.ts";
 
