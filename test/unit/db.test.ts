@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { rmSync } from "node:fs";
+import { mkdtempSync, rmSync, statSync } from "node:fs";
 import { openDb } from "../../src/hub/db/open.ts";
 
 // After migration 0002, `decision_drafts` is replaced by `lessons`; 0003 adds caps and indexes;
@@ -90,4 +90,16 @@ test("migration 0004 lets one login hold only one seat per project", () => {
   seat.run("m3", null);
   seat.run("m4", null); // seats without a login yet are not limited
   db.close();
+});
+
+test("only the user who runs the hub can read the database file", { skip: process.platform === "win32" }, () => {
+  const dir = mkdtempSync(join(tmpdir(), "cs-db-mode-"));
+  const path = join(dir, "hub.db");
+  const db = openDb(path);
+  try {
+    for (const file of [path, `${path}-wal`, `${path}-shm`]) assert.equal(statSync(file).mode & 0o077, 0, file);
+  } finally {
+    db.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
