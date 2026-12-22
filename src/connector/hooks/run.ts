@@ -1,7 +1,7 @@
 import { fileURLToPath } from "node:url";
 import { HubClient } from "../hubClient.ts";
-import { cohortFromEnv } from "../cohort/client.ts";
-import { loadConfig } from "../config.ts";
+import { cohortFor } from "../cohort/client.ts";
+import { isConnected, loadConfig } from "../config.ts";
 import { ensureBaseline } from "../donecheck/baseline.ts";
 import { Journal } from "../lessons/journal.ts";
 import { hasLessonWork } from "../lessons/propose.ts";
@@ -41,7 +41,7 @@ async function sendLessons(
   start: typeof startProposer,
   sessionStart: boolean,
 ): Promise<void> {
-  if (!cohortFromEnv(env)) return; // lessons stay queued until this machine has Cohort
+  if (!cohortFor(env, cwd)) return; // lessons stay queued until this machine has Cohort
   try {
     if (await hasLessonWork(hub, new Journal(cwd), sessionStart)) start(cwd, env);
   } catch {
@@ -55,7 +55,10 @@ export async function runHook(
   start: typeof startProposer = startProposer,
 ): Promise<string> {
   const event = input.hook_event_name ?? input.hookEventName ?? "";
-  const cwd = input.cwd ?? process.cwd();
+  let cwd = input.cwd ?? process.cwd();
+  // The session may have moved into a subfolder; Claude Code still names the project's folder.
+  const projectDir = env["CLAUDE_PROJECT_DIR"];
+  if (!isConnected(cwd) && projectDir) cwd = projectDir;
 
   // cwd guard: do nothing unless this is a connected project.
   let config;
@@ -73,7 +76,7 @@ export async function runHook(
     } catch {
       // Delivery matters more than the baseline.
     }
-    const out = await handleSessionStart(hub, cohortFromEnv(env));
+    const out = await handleSessionStart(hub, cohortFor(env, cwd));
     await sendLessons(hub, cwd, env, start, true);
     return JSON.stringify({ hookSpecificOutput: { hookEventName: event, additionalContext: out.additionalContext } });
   }

@@ -1,4 +1,5 @@
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
+import { loadConfig, type CohortSettings } from "../config.ts";
 
 /**
  * Read-only client for the team's Cohort memory (book sections 3.5, 7.8).
@@ -154,23 +155,35 @@ export async function callTool(
   });
 }
 
-/** The person's Cohort settings from the environment, or undefined when Cohort is not configured. */
-export function cohortConfigFromEnv(env: NodeJS.ProcessEnv): CohortConfig | undefined {
+/**
+ * This machine's Cohort settings: the environment if it names a Cohort, otherwise what
+ * `connect` saved for the project. Undefined when Cohort is not set up.
+ */
+export function cohortSettings(env: NodeJS.ProcessEnv, projectDir: string): CohortSettings | undefined {
   const command = env["COUNTERSIGN_COHORT_CMD"];
   const vaultDir = env["COHORT_VAULT_DIR"];
-  if (!command || !vaultDir) return undefined;
-  return {
-    command,
-    args: (env["COUNTERSIGN_COHORT_ARGS"] ?? "").split(" ").filter((s) => s.length > 0),
-    vaultDir,
-    agentId: env["COHORT_AGENT_ID"] ?? "countersign",
-    agentModel: env["COHORT_AGENT_MODEL"],
-  };
+  const lessonClass = env["COUNTERSIGN_COHORT_LESSON_CLASS"];
+  if (command && vaultDir) {
+    return {
+      command,
+      args: (env["COUNTERSIGN_COHORT_ARGS"] ?? "").split(" ").filter((s) => s.length > 0),
+      vaultDir,
+      agentId: env["COHORT_AGENT_ID"] ?? "countersign",
+      agentModel: env["COHORT_AGENT_MODEL"],
+      lessonClass,
+    };
+  }
+  try {
+    const saved = loadConfig(projectDir).cohort;
+    return saved && { ...saved, lessonClass: lessonClass || saved.lessonClass };
+  } catch {
+    return undefined; // not connected
+  }
 }
 
-/** Build a Cohort reader from the environment, or undefined if Cohort is not configured. */
-export function cohortFromEnv(env: NodeJS.ProcessEnv): CohortClient | undefined {
-  const cfg = cohortConfigFromEnv(env);
+/** A Cohort reader for the project, or undefined when Cohort is not set up. */
+export function cohortFor(env: NodeJS.ProcessEnv, projectDir: string): CohortClient | undefined {
+  const cfg = cohortSettings(env, projectDir);
   return cfg && new CohortClient(cfg);
 }
 

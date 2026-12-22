@@ -1,15 +1,19 @@
-import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 import { HubClient } from "../hubClient.ts";
 import { resolveConfig } from "../mcp/index.ts";
-import { cohortFromEnv } from "../cohort/client.ts";
+import { cohortFor } from "../cohort/client.ts";
 import { buildCohortBrief } from "../cohort/brief.ts";
 import { CONNECTOR_DIR } from "../config.ts";
 import { proposerFromEnv } from "../lessons/start.ts";
 import { Budget, DEFAULT_BUDGET } from "./budget.ts";
-import { chooseBackend, loadApiKey } from "./keychain.ts";
+import { chooseBackend, loadApiKey, type KeychainBackend } from "./keychain.ts";
 import { SdkResponderModel } from "./sdk.ts";
 import { runResponder, type ResponderDeps } from "./runner.ts";
+
+/** Where this project's responder key is kept. */
+export function keyBackend(cwd: string): KeychainBackend {
+  return chooseBackend(join(cwd, CONNECTOR_DIR, "responder-key"));
+}
 
 /**
  * Assemble and start the head responder on the lead's machine (book section 3.4). Config and
@@ -23,13 +27,13 @@ export async function startResponder(
   signal?: AbortSignal,
 ): Promise<void> {
   const hub = new HubClient(resolveConfig(cwd, env));
-  const cohort = cohortFromEnv(env);
+  const cohort = cohortFor(env, cwd);
 
-  const backend = chooseBackend(join(cwd, CONNECTOR_DIR, "responder-key"));
+  const backend = keyBackend(cwd);
   const apiKey = loadApiKey(backend);
   if (!apiKey) {
     throw new Error(
-      "no Anthropic API key stored; run the responder's set-key step first (stored in the OS keychain, never on the hub)",
+      "no Anthropic API key stored; run `countersign responder set-key` first (stored in the OS keychain, never on the hub)",
     );
   }
 
@@ -53,16 +57,4 @@ export async function startResponder(
   };
 
   await runResponder(deps, { signal });
-}
-
-// Run only when executed directly, not when imported by tests.
-const entry = process.argv[1];
-if (entry !== undefined && fileURLToPath(import.meta.url) === entry) {
-  const ac = new AbortController();
-  process.on("SIGINT", () => ac.abort());
-  process.on("SIGTERM", () => ac.abort());
-  void startResponder(process.cwd(), process.env, ac.signal).catch((err: unknown) => {
-    process.stderr.write(`${err instanceof Error ? err.message : "responder failed"}\n`);
-    process.exit(1);
-  });
 }

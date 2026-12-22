@@ -55,6 +55,18 @@ async function deliverInbox(hub: HubClient): Promise<string> {
   return text;
 }
 
+const COHORT_REQUIRED_NOTE =
+  "Countersign: this project's lead requires team memory (Cohort), and this session could not load it. " +
+  "Before doing any project work, stop and ask the person to set up Cohort and run `countersign connect` again.";
+
+async function cohortRequired(hub: HubClient): Promise<boolean> {
+  try {
+    return ((await hub.me()) as { cohortRequired?: unknown }).cohortRequired === true;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Session start: inject the Cohort brief (if Cohort is configured) followed by any
  * pending inbox messages, all fenced as data.
@@ -75,6 +87,7 @@ export async function handleSessionStart(
   } catch {
     // Only a status display: never hold up the session for it.
   }
+  if (memory !== "ok" && (await cohortRequired(hub))) parts.push(COHORT_REQUIRED_NOTE);
   const inbox = await deliverInbox(hub);
   if (inbox) parts.push(inbox);
   return { additionalContext: parts.join("\n\n") };

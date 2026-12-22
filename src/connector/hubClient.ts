@@ -1,4 +1,5 @@
 import { CountersignError } from "../shared/errors.ts";
+import { checkHubUrl } from "./config.ts";
 import type { DoneCheck } from "../shared/donecheck.ts";
 
 export interface HubClientConfig {
@@ -63,7 +64,7 @@ export class HubClient {
   readonly #cfg: HubClientConfig;
 
   constructor(cfg: HubClientConfig) {
-    this.#cfg = cfg;
+    this.#cfg = { ...cfg, baseUrl: checkHubUrl(cfg.baseUrl) };
   }
 
   async #send(method: string, path: string, body?: unknown): Promise<unknown> {
@@ -88,6 +89,11 @@ export class HubClient {
       throw new CountersignError(e.code ?? "COUNTERSIGN_E_HUB", `hub ${res.status}: ${e.error ?? text}`);
     }
     return data;
+  }
+
+  /** Who this token belongs to. Also the way to check that a token works. */
+  me(): Promise<unknown> {
+    return this.#send("GET", "/api/me");
   }
 
   /** Open a thread and ask a role a question. */

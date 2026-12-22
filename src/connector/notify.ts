@@ -1,7 +1,5 @@
 import { execFile } from "node:child_process";
-import { fileURLToPath } from "node:url";
 import { HubClient } from "./hubClient.ts";
-import { loadConfig } from "./config.ts";
 
 /**
  * Optional desktop notifier for the lead's machine (book section 9, Phase 5). It follows
@@ -9,7 +7,7 @@ import { loadConfig } from "./config.ts";
  * Events only prompt a fresh look at the open escalations; the notification says how many
  * need a human and never includes message text. It needs the lead agent's token.
  *
- *   node src/connector/notify.ts [project-dir]
+ *   countersign notify
  */
 
 const TITLE = "Countersign";
@@ -89,17 +87,4 @@ export async function watch(hub: HubClient, signal: AbortSignal, retryMs = 5_000
     }
     await new Promise((r) => setTimeout(r, retryMs));
   }
-}
-
-// Run only when executed directly, not when imported by tests.
-const entry = process.argv[1];
-if (entry !== undefined && fileURLToPath(import.meta.url) === entry) {
-  const cfg = loadConfig(process.argv[2] ?? process.cwd());
-  const controller = new AbortController();
-  process.on("SIGINT", () => controller.abort());
-  process.on("SIGTERM", () => controller.abort());
-  watch(new HubClient({ baseUrl: cfg.hubUrl, token: cfg.token }), controller.signal).catch((err: unknown) => {
-    process.stderr.write(`${err instanceof Error ? err.message : String(err)}\n`);
-    process.exit(1);
-  });
 }
