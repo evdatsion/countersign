@@ -118,6 +118,13 @@ const ESCALATION_STATES = {
   dismissed: ["Dismissed", "muted", "–"],
 };
 
+/** @type {Record<string, [string, "ok" | "warn" | "bad" | "muted", string]>} */
+const DONE_STATES = {
+  verified: ["Verified", "ok", "✓"],
+  contradicted: ["Contradicted by the checks", "bad", "✕"],
+  unverifiable: ["Could not be fully checked", "warn", "?"],
+};
+
 /**
  * @param {Record<string, [string, "ok" | "warn" | "bad" | "muted", string, ...string[]]>} table
  * @param {string} key
@@ -247,6 +254,7 @@ function renderAccount() {
 const SECTIONS = [
   ["needs", "Needs you"],
   ["threads", "Threads"],
+  ["done", "Done reports"],
   ["people", "People and agents"],
   ["audit", "Audit log"],
   ["settings", "Settings"],
@@ -431,6 +439,7 @@ async function renderProject(projectId, section, detail) {
   const base = `projects/${encodeURIComponent(projectId)}`;
   if (section === "threads" && detail) return renderThread(base, projectId, detail, isLead);
   if (section === "threads") return renderThreads(base, projectId, ov.project.name);
+  if (section === "done") return renderDoneReports(base, projectId, ov.project.name);
   if (section === "people") return renderPeople(base, isLead);
   if (section === "audit") return renderAudit(base);
   if (section === "settings") return renderSettings(base, isLead);
@@ -645,6 +654,65 @@ async function renderThreads(base, projectId, name) {
   main.append(h("div", { class: "table-wrap" }, h("table", {}, h("thead", {}, h("tr", {}, h("th", { scope: "col" }, "Thread"), h("th", { scope: "col" }, "Status"), h("th", { scope: "col" }, "Messages"), h("th", { scope: "col" }, "Last activity"))), body)));
 }
 
+/** @param {string} base @param {string} projectId @param {string} name */
+async function renderDoneReports(base, projectId, name) {
+  page(`Done reports · ${name}`);
+  const { reports } = await api(`${base}/done-reports`);
+  main.append(h("p", { class: "hint" }, "Work that agents reported as finished, newest first. Before each report was sent, the agent's machine compared it with the code and re-ran the project's tests."));
+  if (reports.length === 0) {
+    main.append(h("p", {}, "No done reports yet."));
+    return;
+  }
+  const body = h("tbody");
+  for (const r of reports) {
+    body.append(
+      h("tr", {},
+        h("td", { "data-label": "Report" }, h("a", { href: `#/p/${encodeURIComponent(projectId)}/threads/${encodeURIComponent(r.threadId)}` }, r.summary.split("\n")[0].slice(0, 120))),
+        h("td", { "data-label": "Check" }, statusOf(DONE_STATES, r.status)),
+        h("td", { "data-label": "Reported" }, time(r.createdAt))),
+    );
+  }
+  main.append(h("div", { class: "table-wrap" }, h("table", {}, h("thead", {}, h("tr", {}, h("th", { scope: "col" }, "Report"), h("th", { scope: "col" }, "Check"), h("th", { scope: "col" }, "Reported"))), body)));
+}
+
+/**
+ * What the done-check found for one report.
+ * @param {any} r
+ */
+function evidenceCard(r) {
+  const c = r.doneCheck;
+  const card = h("article", { class: `card${r.status === "contradicted" ? " needs" : ""}` },
+    h("h2", {}, "What the checks found"),
+    h("p", {}, statusOf(DONE_STATES, r.status)));
+  if (c.testRun) {
+    const t = c.testRun;
+    const passed = t.total - t.failed - t.skipped;
+    card.append(h("p", {}, `Tests re-run with `, h("code", {}, t.command), `: ${String(passed)} passed, ${String(t.failed)} failed, ${String(t.skipped)} skipped.`));
+    if (t.failedNames.length > 0) {
+      const names = h("ul");
+      for (const n of t.failedNames) names.append(h("li", {}, n));
+      card.append(h("p", { class: "meta" }, "Failing tests:"), names);
+    }
+  }
+  if (c.findings.length > 0) {
+    const list = h("ul");
+    for (const f of c.findings) {
+      list.append(h("li", {},
+        f.severity === "block" ? status("Contradicts the report", "bad", "✕") : status("Worth a look", "warn", "?"),
+        " ", h("code", {}, f.line === undefined ? f.file : `${f.file}:${String(f.line)}`), ` ${f.message}`));
+    }
+    card.append(h("h3", {}, "Findings"), list);
+    if (c.omitted > 0) card.append(h("p", { class: "meta" }, `${String(c.omitted)} more findings are not shown.`));
+  }
+  if (c.problems.length > 0) {
+    const list = h("ul");
+    for (const p of c.problems) list.append(h("li", {}, p));
+    card.append(h("h3", {}, "Not checked"), list);
+  }
+  if (c.base) card.append(h("p", { class: "meta" }, "Compared with commit ", h("code", {}, c.base.slice(0, 12))));
+  return card;
+}
+
 /** @param {any} from */
 function senderText(from) {
   if (from.role === "human") return "A person";
@@ -696,6 +764,7 @@ async function renderThread(base, projectId, threadId, isLead) {
     h("p", { class: "meta" }, statusOf(THREAD_STATES, view.thread.state), " · started ", time(view.thread.createdAt)),
   );
   for (const e of view.escalations) main.append(escalationCard(base, projectId, e, isLead));
+  for (const r of view.doneReports) main.append(evidenceCard(r));
   const list = h("ol", { class: "stack" });
   list.setAttribute("aria-label", "Messages, oldest first");
   for (const m of view.messages) {
@@ -862,6 +931,7 @@ const ACTION_WORDS = {
   "invite.accept": "accepted an invite",
   "agent.create": "created an agent token",
   "agent.revoke": "revoked an agent token",
+  "done.report": "reported finished work",
   "escalation.create": "raised an escalation",
   "escalation.resolve": "settled an escalation with a ruling",
   "escalation.dismiss": "dismissed an escalation",

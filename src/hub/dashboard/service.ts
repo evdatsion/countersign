@@ -19,6 +19,8 @@ import {
 import { resolveEscalation, dismissEscalation } from "../escalation.ts";
 import { approveDraft, discardDraft } from "../drafts.ts";
 import { listDrafts, getDraft, type Draft, type DraftState } from "../db/repo/drafts.ts";
+import { listDoneReports, doneReportsInThread, type DoneReport } from "../db/repo/doneReports.ts";
+import type { DoneStatus } from "../../shared/donecheck.ts";
 import { capsFor, setCap, DEFAULT_CAPS, type Caps } from "../caps.ts";
 import { policyFor } from "../policy.ts";
 import { DEFAULT_ROLES, ADMIN_OPERATOR, HUMAN_SENDER_ROLE, type AgentKind, type HumanRole, type RolePolicy } from "../roles.ts";
@@ -244,6 +246,7 @@ export interface ThreadView {
   thread: ThreadSummary;
   messages: MessageView[];
   escalations: Escalation[];
+  doneReports: DoneReport[];
 }
 
 export function thread(db: Db, userId: string, projectId: string, threadId: string): ThreadView {
@@ -288,6 +291,7 @@ export function thread(db: Db, userId: string, projectId: string, threadId: stri
     },
     messages,
     escalations,
+    doneReports: doneReportsInThread(db, threadId),
   };
 }
 
@@ -305,6 +309,12 @@ export function lessons(db: Db, userId: string, projectId: string, status?: Less
 export function drafts(db: Db, userId: string, projectId: string, state?: DraftState): Draft[] {
   requireMember(db, userId, projectId);
   return listDrafts(db, projectId, state);
+}
+
+/** Done reports with their evidence, newest first. Any member may read them. */
+export function doneReports(db: Db, userId: string, projectId: string, status?: DoneStatus): DoneReport[] {
+  requireMember(db, userId, projectId);
+  return listDoneReports(db, projectId, status);
 }
 
 export interface AuditView {
