@@ -1,4 +1,5 @@
 import { CountersignError } from "../shared/errors.ts";
+import type { DoneCheck } from "../shared/donecheck.ts";
 
 export interface HubClientConfig {
   /** Base URL of the hub, for example `http://127.0.0.1:8787`. */
@@ -35,6 +36,16 @@ export interface PostArgs {
   subject?: string;
   refs?: unknown;
   cohortRefs?: unknown;
+  gateReport?: unknown;
+}
+
+export interface DoneReportArgs {
+  summary: string;
+  done: string[];
+  notDone: string[];
+  tests: { command: string; result: string }[];
+  filesChanged: string[];
+  doneCheck: DoneCheck;
   gateReport?: unknown;
 }
 
@@ -110,6 +121,11 @@ export class HubClient {
   /** Send a message to every other agent in the project (lead only). */
   broadcast(args: PostArgs): Promise<unknown> {
     return this.#send("POST", "/api/broadcast", args);
+  }
+
+  /** Report finished work with the done-check's evidence. The hub decides the status. */
+  reportDone(args: DoneReportArgs): Promise<unknown> {
+    return this.#send("POST", "/api/done-reports", args);
   }
 
   /** List the project's escalations, optionally by state (lead only). */

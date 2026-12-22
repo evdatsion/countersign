@@ -209,6 +209,42 @@ test("an engineer can read but sees no decision buttons", async () => {
   await context.close();
 });
 
+test("a contradicted done report shows its evidence and its lesson draft", async () => {
+  const context = await browser.newContext({ bypassCSP: true });
+  const page = await context.newPage();
+  await agent(hub.engAgent.token, "/api/done-reports", {
+    summary: "Added the retry policy.",
+    done: ["retry()"],
+    notDone: [],
+    tests: [{ command: "npm test", result: "passed" }],
+    filesChanged: ["src/retry.ts"],
+    doneCheck: {
+      base: "0123456789abcdef0123456789abcdef01234567",
+      filesChecked: 2,
+      findings: [{ ruleId: "POD001", severity: "block", file: "src/retry.test.ts", line: 12, message: 'removed test "<b>gives up</b>"' }],
+      omitted: 0,
+      testRun: { command: "npm test", total: 9, skipped: 1, failed: 2, failedNames: ["retries twice", "waits longer"] },
+      problems: [],
+    },
+  });
+  await page.goto(`${hub.base}/#/login`);
+  await page.getByLabel("Login").fill("eli");
+  await page.getByLabel("Password").fill(PW);
+  await page.getByRole("button", { name: "Log in" }).click();
+  await page.getByRole("link", { name: "Open Demo" }).click();
+  await page.getByText("From a done report the checks contradicted").waitFor();
+  await page.getByRole("link", { name: "Done reports" }).click();
+  await page.getByText("Contradicted by the checks").waitFor();
+  await expectAccessible(page, "done reports");
+  await page.getByRole("link", { name: "Added the retry policy." }).click();
+  await page.getByRole("heading", { name: "What the checks found" }).waitFor();
+  await page.getByText("6 passed, 2 failed, 1 skipped.").waitFor();
+  await page.getByText("src/retry.test.ts:12", { exact: true }).waitFor();
+  assert.equal(await page.locator("main b").count(), 0, "evidence text never becomes markup");
+  await expectAccessible(page, "done report evidence");
+  await context.close();
+});
+
 test("works at phone width without sideways scrolling", async () => {
   const context = await browser.newContext({ viewport: { width: 375, height: 740 }, bypassCSP: true });
   const page = await context.newPage();
@@ -221,6 +257,7 @@ test("works at phone width without sideways scrolling", async () => {
   for (const [section, heading] of [
     ["needs", /Needs you/],
     ["threads", /Threads/],
+    ["done", /Done reports/],
     ["people", /People and agents/],
     ["audit", /Audit log/],
     ["settings", /Settings/],

@@ -1,0 +1,1 @@
+{ "tests": { "command": "npx vitest run --reporter=junit --outputFile={junit}" } }

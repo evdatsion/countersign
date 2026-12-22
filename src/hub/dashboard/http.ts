@@ -8,6 +8,7 @@ import { CountersignError } from "../../shared/errors.ts";
 import { ESCALATION_STATES, type EscalationState } from "../db/repo/escalations.ts";
 import { LESSON_STATUSES, type LessonStatus } from "../db/repo/lessons.ts";
 import { type DraftState } from "../db/repo/drafts.ts";
+import { DONE_STATUSES, type DoneStatus } from "../../shared/donecheck.ts";
 import type { HumanRole, AgentKind } from "../roles.ts";
 import {
   login,
@@ -226,6 +227,11 @@ export async function handleDashboard(
       const s = url.searchParams.get("state");
       const state = s === null ? undefined : oneOf<DraftState>(s, ["pending", "sent", "discarded"], "state");
       return sendJson(res, 200, { drafts: svc.drafts(db, userId, projectId, state) });
+    }
+    if (rest === "done-reports") {
+      const s = url.searchParams.get("status");
+      const status = s === null ? undefined : oneOf<DoneStatus>(s, DONE_STATUSES, "status");
+      return sendJson(res, 200, { reports: svc.doneReports(db, userId, projectId, status) });
     }
     if (rest === "settings") return sendJson(res, 200, svc.settings(db, userId, projectId));
     if (rest === "events") {

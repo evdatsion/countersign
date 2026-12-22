@@ -22,6 +22,7 @@ import { LESSON_STATUSES, type LessonStatus } from "../db/repo/lessons.ts";
 import { reportCohortStatus } from "../cohort.ts";
 import { denySettle, escalateAs, listEscalationsAs, type Escalated } from "../escalation.ts";
 import { createDraftAs } from "../drafts.ts";
+import { reportDone } from "../doneReports.ts";
 import { ESCALATION_STATES, type EscalationState } from "../db/repo/escalations.ts";
 
 /** Tell open dashboards and notifiers. Events carry ids only, never message text. */
@@ -108,6 +109,15 @@ async function handle(db: Db, sse: SseHub, req: IncomingMessage, res: ServerResp
     });
     sse.publish(ctx.projectId, "message", { kind, threadId: result.threadId });
     sendJson(res, 200, result);
+    return;
+  }
+
+  // Done reports (book sections 6.1, 9 Phase 8). The status is derived from the evidence.
+  if (method === "POST" && path === "/api/done-reports") {
+    const { report, lesson } = reportDone(db, ctx, await readJson(req));
+    sse.publish(ctx.projectId, "message", { kind: "done_report", threadId: report.threadId });
+    if (lesson) sse.publish(ctx.projectId, "lesson", { kind: "drafted", lessonId: lesson.id });
+    sendJson(res, 200, { reportId: report.id, threadId: report.threadId, status: report.status });
     return;
   }
 

@@ -16,7 +16,7 @@ interface IdRow {
 }
 
 /** Non-revoked agents in a project that hold a given role. */
-function recipientsForRole(db: Db, projectId: string, role: string, exceptAgent: string): string[] {
+export function recipientsForRole(db: Db, projectId: string, role: string, exceptAgent: string): string[] {
   const rows = db
     .prepare(
       "SELECT id FROM agents WHERE project_id = ? AND role = ? AND revoked_at IS NULL AND id <> ?",
@@ -51,13 +51,13 @@ export interface AskResult {
   delivered: number;
 }
 
-interface Opening extends Omit<AskInput, "toRole"> {
-  kind: "question" | "blocker" | "broadcast";
+export interface Opening extends Omit<AskInput, "toRole"> {
+  kind: "question" | "blocker" | "broadcast" | "done_report";
   toRole: string | null;
 }
 
 /** Check size and rate, then open a thread and queue its first message to `recipients`. */
-function openThread(db: Db, ctx: AuthContext, input: Opening, recipients: string[], action: string): AskResult {
+export function openThread(db: Db, ctx: AuthContext, input: Opening, recipients: string[], action: string): AskResult {
   const caps = capsFor(db, ctx.projectId);
   requireTextSize(caps, `${input.subject ?? ""}${input.body}`);
   requireRate(db, ctx, caps);
@@ -79,7 +79,7 @@ function openThread(db: Db, ctx: AuthContext, input: Opening, recipients: string
       gateReport: input.gateReport,
     });
     for (const agentId of recipients) queueDelivery(db, msg.id, agentId);
-    const waiting = input.kind !== "broadcast" && recipients.length > 0;
+    const waiting = (input.kind === "question" || input.kind === "blocker") && recipients.length > 0;
     setThreadState(db, thread.id, waiting ? "waiting" : "open");
     appendAudit(db, {
       projectId: ctx.projectId,
