@@ -60,7 +60,7 @@ async function hub(t: TestContext, cohortRequired = false) {
 test("connect takes the token from a pipe, checks it, and disconnect undoes everything", async (t) => {
   const dir = folder(t);
   const h = await hub(t);
-  const r = await run(dir, ["connect", h.url], `${h.lead.token}\n`);
+  const r = await run(dir, ["connect", h.url, "--token-file"], `${h.lead.token}\n`);
   assert.equal(r.code, 0, r.err);
   assert.match(r.out, /Connected to "Demo" as lead/);
   assert.match(r.out, /Team memory is off/);
@@ -76,7 +76,7 @@ test("connect takes the token from a pipe, checks it, and disconnect undoes ever
 test("a wrong token, an unreachable hub or plain HTTP writes nothing", async (t) => {
   const dir = folder(t);
   const h = await hub(t);
-  const wrong = await run(dir, ["connect", h.url], "cs_wrong");
+  const wrong = await run(dir, ["connect", h.url, "--token-file"], "cs_wrong");
   assert.equal(wrong.code, 1);
   assert.match(wrong.err, /unknown token/);
   assert.match((await run(dir, ["connect", "http://127.0.0.1:1"], "x")).err, /could not reach the hub/);
@@ -90,10 +90,10 @@ test("connect finds the project's Cohort, and connecting again keeps the setting
   const vault = join(dir, "..", "vault");
   mkdirSync(vault);
   writeFileSync(join(dir, ".mcp.json"), JSON.stringify({ mcpServers: { cohort: { command: execPath, args: [FAKE, vault], env: { COHORT_VAULT_DIR: vault } } } }));
-  const r = await run(dir, ["connect", h.url, "--lesson-class", "team-lesson"], h.lead.token);
+  const r = await run(dir, ["connect", h.url, "--token-file", "--lesson-class", "team-lesson"], h.lead.token);
   assert.match(r.out, /Team memory is on/, r.err);
   assert.deepEqual(loadConfig(dir).cohort, { command: execPath, args: [FAKE, vault], vaultDir: vault, agentId: h.lead.agent.id, lessonClass: "team-lesson" });
-  await run(dir, ["connect", h.url], h.lead.token);
+  await run(dir, ["connect", h.url, "--token-file"], h.lead.token);
   assert.equal(loadConfig(dir).cohort?.lessonClass, "team-lesson");
 
   // The hooks use the saved settings; nothing has to be set in the environment.
@@ -104,7 +104,7 @@ test("connect finds the project's Cohort, and connecting again keeps the setting
 test("a session without the team memory its lead requires is told to stop", async (t) => {
   const dir = folder(t);
   const h = await hub(t, true);
-  assert.match((await run(dir, ["connect", h.url], h.lead.token)).out, /requires team memory/);
+  assert.match((await run(dir, ["connect", h.url, "--token-file"], h.lead.token)).out, /requires team memory/);
   assert.match(await runHook({ hook_event_name: "SessionStart", cwd: dir }, {}, () => {}), /requires team memory \(Cohort\)/);
   // A session that moved into a subfolder still belongs to the project.
   const moved = await runHook({ hook_event_name: "SessionStart", cwd: tmpdir() }, { CLAUDE_PROJECT_DIR: dir }, () => {});
@@ -149,7 +149,7 @@ test("the built program works through a link, the way npm installs it", async (t
   });
   assert.match(await (await fetch(url)).text(), /<html/i, "the dashboard is in the build");
 
-  const connected = await run(dir, ["connect", url], token, bin);
+  const connected = await run(dir, ["connect", url, "--token-file"], token, bin);
   assert.equal(connected.code, 0, connected.err);
 
   // Run what Claude Code would run: the hook command through a shell, and the MCP server.

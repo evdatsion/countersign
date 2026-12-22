@@ -9,7 +9,7 @@ import {
   storeApiKey,
   loadApiKey,
   type CommandRunner,
-} from "../../src/connector/responder/keychain.ts";
+} from "../../src/connector/keychain.ts";
 
 function tmpFile(): { path: string; cleanup: () => void } {
   const dir = mkdtempSync(join(tmpdir(), "cs-key-"));

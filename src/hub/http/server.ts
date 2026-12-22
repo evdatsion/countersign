@@ -10,7 +10,7 @@ import { authenticate, type AuthContext } from "../auth.ts";
 import { ask, blocker, broadcast, reply, inbox, markMessageRead } from "../messaging.ts";
 import { SseHub } from "../sse.ts";
 import { requireFields, oneOf } from "../../shared/schema.ts";
-import { sendJson, sendError, readJson, str, bearer } from "./util.ts";
+import { sendJson, sendError, readJson, str, bearer, holds } from "./util.ts";
 import { handleDashboard } from "../dashboard/http.ts";
 import {
   suggestLesson,
@@ -179,7 +179,7 @@ async function handle(db: Db, sse: SseHub, req: IncomingMessage, res: ServerResp
   }
 
   if (method === "GET" && path === "/api/events") {
-    sse.add(ctx.projectId, res);
+    sse.add(ctx.projectId, res, () => holds(() => authenticate(db, token)));
     return;
   }
 

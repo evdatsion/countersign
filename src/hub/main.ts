@@ -12,7 +12,7 @@ import { createHubServer } from "./http/server.ts";
  * HTTPS reverse proxy. The dashboard's login cookie is marked Secure, so browsers send
  * it only over HTTPS (or to localhost).
  *
- *   countersign hub --db <path> [--host 127.0.0.1] [--port 8787] [--tls-cert f --tls-key f]
+ *   countersign hub --db <path> [--host 127.0.0.1] [--port 8787] [--tls-cert f --tls-key f | --behind-proxy]
  */
 export interface ServeOptions {
   db: string;
@@ -31,6 +31,7 @@ export function parseServeArgs(argv: readonly string[]): ServeOptions {
       port: { type: "string", default: "8787" },
       "tls-cert": { type: "string" },
       "tls-key": { type: "string" },
+      "behind-proxy": { type: "boolean", default: false },
     },
     strict: true,
   });
@@ -39,6 +40,10 @@ export function parseServeArgs(argv: readonly string[]): ServeOptions {
   if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error("--port must be 0-65535");
   if ((values["tls-cert"] === undefined) !== (values["tls-key"] === undefined)) {
     throw new Error("--tls-cert and --tls-key go together");
+  }
+  const local = ["127.0.0.1", "::1", "localhost"].includes(values.host);
+  if (!local && values["tls-cert"] === undefined && !values["behind-proxy"]) {
+    throw new Error("tokens would cross the network unencrypted: give --tls-cert and --tls-key, or --behind-proxy if your own HTTPS proxy is in front");
   }
   return { db: values.db, host: values.host, port, tlsCert: values["tls-cert"], tlsKey: values["tls-key"] };
 }

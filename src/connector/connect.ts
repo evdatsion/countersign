@@ -1,7 +1,8 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, rmdirSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
-import { saveConfig, CONNECTOR_DIR, type CohortSettings } from "./config.ts";
+import { saveConfig, tokenKeychain, CONNECTOR_DIR, type CohortSettings } from "./config.ts";
+import type { KeychainBackend } from "./keychain.ts";
 import { CountersignError } from "../shared/errors.ts";
 import { isPlainObject, isString } from "../shared/schema.ts";
 
@@ -16,6 +17,8 @@ export interface ConnectOptions {
   /** Path to the connector's delivery-hook entry file. */
   hookEntry: string;
   cohort?: CohortSettings;
+  /** The OS keychain for the token; without one it goes into a file only the user can read. */
+  tokenStore?: KeychainBackend;
 }
 
 export interface ConnectResult {
@@ -154,7 +157,7 @@ export function connect(opts: ConnectOptions): ConnectResult {
   };
 
   // Our state goes first: if anything below fails, `disconnect` can still clean up.
-  saveConfig(projectDir, { hubUrl: opts.hubUrl, token: opts.token, cohort: opts.cohort });
+  saveConfig(projectDir, { hubUrl: opts.hubUrl, token: opts.token, cohort: opts.cohort }, opts.tokenStore);
   writeJson(join(projectDir, CONNECTOR_DIR, "state.json"), state);
   updateGitExclude(projectDir);
 
@@ -179,7 +182,7 @@ export function connect(opts: ConnectOptions): ConnectResult {
 }
 
 /** Disconnect a project: take out what we added and leave the rest as it is now. */
-export function disconnect(projectDir: string): void {
+export function disconnect(projectDir: string, keychain = tokenKeychain(projectDir)): void {
   const state = readState(projectDir);
   if (state) {
     const settings = readJson(projectDir, SETTINGS);
@@ -198,6 +201,7 @@ export function disconnect(projectDir: string): void {
       // the person keeps other files there
     }
   }
+  keychain?.remove();
   removeGitExclude(projectDir);
   rmSync(join(projectDir, CONNECTOR_DIR), { recursive: true, force: true });
 }

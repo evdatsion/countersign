@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { isAbsolute, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { CohortClient } from "../connector/cohort/client.ts";
-import { CONNECTOR_DIR, checkHubUrl, isConnected, loadConfig, type CohortSettings } from "../connector/config.ts";
+import { CONNECTOR_DIR, checkHubUrl, isConnected, loadConfig, tokenKeychain, type CohortSettings } from "../connector/config.ts";
 import { connect, disconnect } from "../connector/connect.ts";
 import { HubClient } from "../connector/hubClient.ts";
 import { CountersignError, isCountersignError } from "../shared/errors.ts";
@@ -13,14 +13,16 @@ import { readSecret } from "./secret.ts";
 const USAGE = `countersign <command>
 
 On the machine that runs the hub:
-  hub --db <file> [--host 127.0.0.1] [--port 8787] [--tls-cert <file> --tls-key <file>]
-      Start the hub and its dashboard.
+  hub --db <file> [--host 127.0.0.1] [--port 8787] [--tls-cert <file> --tls-key <file>] [--behind-proxy]
+      Start the hub and its dashboard. Other machines need HTTPS: give a certificate, or use
+      --behind-proxy when your own HTTPS proxy is in front.
   admin <db-file> <action> ...
       Create projects and invites, and manage lessons. Run it without an action for the list.
 
 In your project folder:
-  connect <hub-url> [--cohort-vault <folder>] [--cohort-command <program>] [--lesson-class <name>]
-      Connect this project to a hub. Asks for the agent token, or reads it from a pipe.
+  connect <hub-url> [--cohort-vault <folder>] [--cohort-command <program>] [--lesson-class <name>] [--token-file]
+      Connect this project to a hub. Asks for the agent token, or reads it from a pipe. The token
+      is kept in this machine's keychain, or with --token-file in a file only you can read.
   disconnect
       Take everything out again.
 
@@ -82,6 +84,7 @@ async function runConnect(argv: string[]): Promise<number> {
       "cohort-vault": { type: "string" },
       "cohort-command": { type: "string" },
       "lesson-class": { type: "string" },
+      "token-file": { type: "boolean", default: false },
     },
   });
   if (positionals.length !== 1) throw usageError("usage: countersign connect <hub-url>");
@@ -118,6 +121,7 @@ async function runConnect(argv: string[]): Promise<number> {
     mcpEntry: siblingFile(import.meta.url, "../connector/mcp/index"),
     hookEntry: siblingFile(import.meta.url, "../connector/hooks/run"),
     cohort,
+    tokenStore: values["token-file"] ? undefined : tokenKeychain(projectDir),
   });
 
   print(`Connected to "${me.projectName}" as ${me.role}.`);
@@ -150,7 +154,7 @@ async function runResponder(argv: string[]): Promise<number> {
   const { startResponder, keyBackend } = await import("../connector/responder/index.ts");
   const dir = connectedProject();
   if (argv[0] === "set-key" && argv.length === 1) {
-    const { storeApiKey } = await import("../connector/responder/keychain.ts");
+    const { storeApiKey } = await import("../connector/keychain.ts");
     const backend = keyBackend(dir);
     storeApiKey(backend, await readSecret("Anthropic API key (not shown): "));
     print(backend.name === "file" ? `Stored in ${CONNECTOR_DIR}/, readable only by you.` : "Stored in this machine's keychain.");

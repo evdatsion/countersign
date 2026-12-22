@@ -2,7 +2,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { readFile } from "node:fs/promises";
 import type { Db } from "../db/open.ts";
 import type { SseHub } from "../sse.ts";
-import { sendJson, readJson, str } from "../http/util.ts";
+import { sendJson, readJson, str, holds } from "../http/util.ts";
 import { requireFields, oneOf } from "../../shared/schema.ts";
 import { CountersignError } from "../../shared/errors.ts";
 import { ESCALATION_STATES, type EscalationState } from "../db/repo/escalations.ts";
@@ -236,7 +236,9 @@ export async function handleDashboard(
     if (rest === "settings") return sendJson(res, 200, svc.settings(db, userId, projectId));
     if (rest === "events") {
       svc.requireMember(db, userId, projectId);
-      sse.add(projectId, res);
+      const id = cookie(req, SESSION_COOKIE) ?? "";
+      // Without touching the session: events alone must not keep an idle login alive.
+      sse.add(projectId, res, () => holds(() => sessionFor(db, id, false) && svc.requireMember(db, userId, projectId)));
       return;
     }
     return sendJson(res, 404, { error: "not found" });

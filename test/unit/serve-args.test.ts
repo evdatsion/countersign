@@ -19,3 +19,9 @@ test("serve rejects a bad port, a lone TLS file and unknown flags", () => {
   assert.throws(() => parseServeArgs(["--db", "x", "--open-to-all"]));
   assert.equal(parseServeArgs(["--db", "x", "--tls-cert", "c", "--tls-key", "k"]).tlsKey, "k");
 });
+
+test("serve refuses to put tokens on the network unencrypted", () => {
+  assert.throws(() => parseServeArgs(["--db", "x", "--host", "0.0.0.0"]), /unencrypted/);
+  assert.equal(parseServeArgs(["--db", "x", "--host", "0.0.0.0", "--behind-proxy"]).host, "0.0.0.0");
+  assert.equal(parseServeArgs(["--db", "x", "--host", "0.0.0.0", "--tls-cert", "c", "--tls-key", "k"]).host, "0.0.0.0");
+});
