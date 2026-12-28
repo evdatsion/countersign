@@ -46,7 +46,7 @@
     "sbom": "npm sbom --omit=dev --sbom-format=cyclonedx"
   },
   "dependencies": {
-    "@anthropic-ai/claude-agent-sdk": "^0.3.355",
+    "@anthropic-ai/claude-agent-sdk": "^0.3.358",
     "@vscode/tree-sitter-wasm": "^0.3.1",
     "better-sqlite3": "^13.2.0"
   },
